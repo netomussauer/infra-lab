@@ -1462,6 +1462,51 @@ pct exec 109 -- certbot certonly --dns-cloudflare \
 
 ---
 
+### P38: Vaultwarden como fonte de secrets para agentes de IA — organização, collection escopada e mecanismo de refresh (2026-10-22)
+
+**Objetivo:** usar o Vaultwarden (ADR-017) não só como cofre pessoal, mas como fonte
+de verdade para credenciais operacionais consumidas por agentes de IA no dia a dia,
+reduzindo a dependência de reencriptar `secrets/*.enc.yaml` a cada novo segredo.
+
+**O que foi montado:**
+
+- Organização `infra-lab` no Vaultwarden, criada pela conta pessoal
+  (`netomussauer@gmail.com`, papel Owner) — **nunca** pela conta de agente, senão ela
+  vira dona da organização e inverte o modelo de confiança.
+- Collection `Agent-Scoped` dentro dessa organização, criada via `bw create
+  org-collection` (a UI web desta versão não expõe um botão óbvio de "nova
+  collection").
+- Conta de agente `agente-ia-vault@lab.local`, convidada e confirmada como membro
+  com papel `User` e acesso de edição restrito à collection `Agent-Scoped` — não
+  enxerga nenhuma outra collection da organização.
+- `scripts/vault-refresh.sh`: loga como a conta de agente, resolve organização e
+  collection pelo nome (evita UUID fixo no script), lê todo item da collection que
+  tenha um campo customizado `env_prefix` e materializa `<PREFIX>_USERNAME`/
+  `<PREFIX>_PASSWORD` em `~/.env.vault-secrets`. Item sem esse campo é listado e
+  ignorado — o script nunca adivinha nome de env var a partir do título do item.
+  Detalhe completo do formato e do fluxo de bootstrap (`env.vaultwarden-agent.enc.yaml`
+  via SOPS) em `secrets/README.md`, seção "Vaultwarden como fonte de secrets".
+- Primeiro item real cadastrado: o token de API Proxmox com role Administrator
+  completa (`agente-ia-admin@pve!admin-token`, ver P37), com `env_prefix =
+  PROXMOX_ADMIN`.
+
+**Achado durante a montagem — organização/collection fantasma:** em um momento da
+configuração, a conta de agente ficou logada no vault e criou sem querer uma segunda
+organização própria (dela como Owner, com a collection padrão auto-gerada
+"Conjunto padrão"), além da organização real já existente. `bw list organizations`
+mostrou as duas; o `bw` CLI não tem comando de exclusão de organização (só
+`item`/`attachment`/`folder`/`org-collection`), então a remoção só foi possível pelo
+painel `/admin` do Vaultwarden (aba Organizations → excluir), não pela UI normal do
+vault nem pelo CLI. Confirmado depois via novo `bw list organizations` como a conta
+de agente: só a organização real aparece.
+
+**Lição:** ao testar fluxos de convite/confirmação de membro numa organização,
+nunca deixar a conta que está sendo testada logada quando for a vez de criar algo
+no nível de organização — um clique errado em "Nova organização" enquanto logado
+como a conta de baixo privilégio já basta para ela virar dona de algo.
+
+---
+
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
 
 > **Decisão e comparativo de provedores:** ver [ADR-015](./adr.md#adr-015).

@@ -12,6 +12,7 @@ Credenciais do lab criptografadas via **SOPS + age**, versionadas no git.
 | `ssh-keys.enc.yaml` | `~/.ssh/{id_ed25519,lab_id_rsa}{,.pub}` | Chaves SSH usadas para acesso ao lab |
 | `app-passwords.enc.yaml` | `~/.env.lab-apps` | Senhas admin: Grafana, NetBox token, Gitea admin, etc |
 | `env.agent.enc.yaml` | `~/.env.agent` | Credenciais de **escopo reduzido** para sessões de agente de IA (Claude Code e afins) — ver seção "Credenciais de agente de IA" abaixo |
+| `env.vaultwarden-agent.enc.yaml` | `~/.env.vaultwarden-agent` | Login (email + senha mestra) da conta `agente-ia-vault@lab.local` no Vaultwarden — bootstrap mínimo que destrava o resto via `scripts/vault-refresh.sh`, ver seção "Vaultwarden como fonte de secrets" abaixo |
 
 ## Fluxo — host novo entra no lab
 
@@ -177,6 +178,46 @@ daí — mesmo fluxo dos demais arquivos deste diretório.
 
 **Revogação**: apagar o token em BookStack → Settings → API Tokens invalida
 imediatamente, independente do arquivo `.enc.yaml` no repo.
+
+## Vaultwarden como fonte de secrets (ADR-017)
+
+A partir de 2026-10, o Vaultwarden self-hosted (`vaultwarden.lab.local`, CT 109
+em `pve2`, ver `docs/adr.md` ADR-017 e `docs/runbook.md` P36) passou a ser a
+fonte de verdade para a maior parte dos secrets operacionais do lab — SOPS
+continua existindo, mas seu papel se reduz a destravar o acesso ao Vaultwarden
+(e a guardar o que o próprio Vaultwarden depende para existir, como
+`kubeconfig.enc.yaml`).
+
+Organização `infra-lab` no Vaultwarden, collection **`Agent-Scoped`**: só essa
+collection é visível pela conta `agente-ia-vault@lab.local` (papel `User`,
+permissão de edição concedida — ver runbook). Cada item dessa collection que
+deve virar env var local precisa de um campo customizado `env_prefix`
+(ex.: `PROXMOX_ADMIN`); `scripts/vault-refresh.sh` lê todos os itens da
+collection e materializa, por item, `<PREFIX>_USERNAME` e `<PREFIX>_PASSWORD`
+em `~/.env.vault-secrets`. Itens sem esse campo são listados e ignorados
+(nunca adivinha nome de env var a partir do título).
+
+```bash
+cd infra-lab && git pull
+./scripts/vault-refresh.sh
+source ~/.env.vault-secrets
+```
+
+O bootstrap (`env.vaultwarden-agent.enc.yaml` → `~/.env.vaultwarden-agent`)
+segue o fluxo SOPS normal igual aos demais arquivos deste diretório — é o
+único segredo deste mecanismo que precisa ser rotacionado/distribuído assim;
+o resto (tokens, senhas de apps, etc.) se gerencia direto no Vaultwarden, sem
+tocar em SOPS nem reencriptar nada no repo.
+
+**Adicionar um secret novo**: criar o item na collection `Agent-Scoped` pela
+conta owner (`netomussauer@gmail.com`) ou pela própria conta do agente
+(tem permissão de edição), preencher `login.username`/`login.password` e o
+campo customizado `env_prefix`. Próximo `vault-refresh.sh` já pega.
+
+**Revogação**: remover o acesso da conta `agente-ia-vault@lab.local` à
+collection (Admin Console → Membros), ou apagar o item em si. Tokens
+embutidos nos itens (ex. Proxmox) seguem sua própria política de revogação
+(apagar o token na origem).
 
 ## Chave da CA do Harbor
 
