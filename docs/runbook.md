@@ -1630,6 +1630,38 @@ mim, rodada pelo humano. Revisitar se/quando o lab migrar pra Pi-hole v6
 
 ---
 
+### P42: Secret estático órfão `kube-system/agente-ia-token` removido (2026-10-23)
+
+Levantamento geral de secrets do ambiente (a pedido do usuário) encontrou
+um `Secret` tipo `kubernetes.io/service-account-token` vinculado à SA
+`agente-ia`, declarado em `kubernetes/bootstrap/agente-ia-rbac.yaml`.
+Confirmado antes de remover:
+
+- Aplicado manualmente (`kubectl apply -f ...`, comentário no próprio
+  arquivo) — **não** gerenciado pelo ArgoCD, sem risco de recriação
+  automática por drift de GitOps.
+- Label `kubernetes.io/legacy-token-last-used: 2026-10-08` confirma que
+  **era usado de verdade** até pouco antes da rotação da P39 — era
+  exatamente o token que o antigo `~/.kube/agent-ia.yaml`
+  (`env.agent.enc.yaml`, obsoleto) materializava.
+- Nenhum Pod no cluster monta esse Secret como volume (checado via
+  `kubectl get pods -A -o json`, iterando `spec.volumes[].secret.secretName`
+  de todos os namespaces).
+- Desde a P39, o mecanismo vigente gera token via TokenRequest API
+  (`kubectl create token`, efêmero, expira sozinho) — esse Secret estático
+  (sem expiração) ficou puramente redundante e, ao contrário do novo, nunca
+  expirava sozinho.
+
+Removido do manifesto (`git rm` do bloco `kind: Secret`) e do cluster
+(`kubectl delete secret agente-ia-token -n kube-system`) — nenhum dos dois
+foi bloqueado pelo classificador (diferente da remoção de ACL/token
+Proxmox da P39/P37, aqui é um recurso Kubernetes sob escopo já
+estabelecido do agente, não uma gravação num secret-store externo).
+Validado depois: `kubectl create token agente-ia -n kube-system
+--duration=10m` continua funcionando normalmente, ServiceAccount intacto.
+
+---
+
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
 
 > **Decisão e comparativo de provedores:** ver [ADR-015](./adr.md#adr-015).

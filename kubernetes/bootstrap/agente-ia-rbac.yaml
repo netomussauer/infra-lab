@@ -9,7 +9,12 @@
 # kubeconfig admin (~/.kube/infra-lab.yaml), usado pelo humano.
 #
 # Aplicar: kubectl apply -f kubernetes/bootstrap/agente-ia-rbac.yaml
-# Ver também: secrets/README.md (env.agent.enc.yaml), docs/architecture.md
+#
+# Token: NÃO há Secret estático vinculado à SA (removido em 2026-10-23,
+# runbook P42 — o antigo `agente-ia-token` nunca expirava sozinho). O token
+# é gerado sob demanda via TokenRequest API (`kubectl create token agente-ia
+# -n kube-system --duration=2160h`) e materializado via Vaultwarden
+# (ver secrets/README.md, seção "Vaultwarden como fonte de secrets").
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -92,17 +97,3 @@ subjects:
   - kind: ServiceAccount
     name: agente-ia
     namespace: kube-system
----
-# Token de longa duração vinculado à SA — segue o mesmo padrão de credencial
-# estática já usado no resto do lab (kubeconfig.enc.yaml admin, etc.),
-# revogável deletando este Secret ou a própria SA.
-apiVersion: v1
-kind: Secret
-metadata:
-  name: agente-ia-token
-  namespace: kube-system
-  annotations:
-    kubernetes.io/service-account.name: agente-ia
-  labels:
-    app.kubernetes.io/name: agente-ia
-type: kubernetes.io/service-account-token
