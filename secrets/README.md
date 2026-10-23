@@ -224,6 +224,8 @@ formato a partir do título).
 | SSH — agente-ia | `~/.ssh/agent-ia/agente_ia_ed25519` | sudo restrito a diagnóstico read-only, todos os nós K3s |
 | Kubeconfig — agente-ia | `~/.kube/agent-ia.yaml` | ServiceAccount + ClusterRole read-only |
 | Harbor — agente-ia | `HARBOR_AGENT` | robot account de sistema, só pull/list em todos os projetos |
+| ArgoCD — agente-ia | `ARGOCD_AGENT` | conta local `apiKey`-only, `role:readonly` (padrão do `argocd-rbac-cm`, não está em `role:admin`) |
+| ⚠️ Pi-hole — ADMIN COMPLETO | `PIHOLE_ADMIN` | **não escopado** — Pi-hole v5 não tem conceito de credencial read-only/API token, só a senha admin única. Escolha explícita do usuário em 2026-10-23, ciente do risco (ver runbook P41) |
 
 **Pendentes (não migrados ainda, mecanismo de bootstrap de cada ferramenta
 não permite gerar credencial nova sem antes ter uma):**

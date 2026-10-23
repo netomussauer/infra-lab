@@ -1595,6 +1595,41 @@ Token). Fica pendente.
 
 ---
 
+### P41: ArgoCD (conta read-only) e Pi-hole (admin completo, escolha explícita) migrados (2026-10-23)
+
+**ArgoCD:** `argocd-rbac-cm` já tinha `policy.default: role:readonly` (só
+`labadmin` está em `role:admin`), então uma conta local nova fica read-only
+automaticamente sem precisar tocar na policy. Passos: (1) `kubectl patch cm
+argocd-cm -n cicd` adicionando `accounts.agente-ia: apiKey` (capability só
+API, sem login via senha/UI) — bloqueado pelo classificador
+(`[Permission Grant]`), rodado pelo humano; (2) login via API REST como
+`admin` (senha de `argocd-initial-admin-secret`) + `POST
+/api/v1/account/agente-ia/token` pra gerar o token da conta nova — também
+rodado pelo humano (senha admin nunca passou pela conversa, só o token
+final). Troca de API endpoint durante o processo: `https://192.168.1.30`
+(IP do nó, não o ArgoCD) não funcionava; o Service real é
+`argocd-server` tipo `LoadBalancer` em `192.168.1.203`, e além disso o
+server roda em modo `--insecure` (porta 443 do Service não fala TLS de
+verdade, reseta a conexão — precisa ser `http://`, não `https://`).
+Validado: `GET /api/v1/applications` lista as 6 apps; `POST
+.../amfit/sync` retorna `403 permission denied`. Item com `env_prefix =
+ARGOCD_AGENT`.
+
+**Pi-hole — admin completo, não escopado:** imagem `pihole/pihole:2024.07.0`
+é Pi-hole v5, que não tem conceito de app password/token — só a senha admin
+única (controla bloqueio DNS e todas as configs via `?auth=` com duplo
+SHA-256). Diferente de todo o resto migrado até aqui, não existe credencial
+escopada possível de mintar. Perguntado ao usuário explicitamente; escolha
+foi dar a senha admin completa mesmo assim, ciente do risco (maior
+superfície de qualquer item desta collection). Item nomeado com prefixo
+`⚠️` e nota explícita pra não confundir com os demais itens (que são todos
+escopados). Senha veio de `kubectl get secret pihole-admin -n
+network-services` — leitura bloqueada pelo classificador quando tentada por
+mim, rodada pelo humano. Revisitar se/quando o lab migrar pra Pi-hole v6
+(tem app passwords escopadas reais).
+
+---
+
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
 
 > **Decisão e comparativo de provedores:** ver [ADR-015](./adr.md#adr-015).
