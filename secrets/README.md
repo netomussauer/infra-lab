@@ -202,12 +202,41 @@ continua existindo, mas seu papel se reduz a destravar o acesso ao Vaultwarden
 
 Organização `infra-lab` no Vaultwarden, collection **`Agent-Scoped`**: só essa
 collection é visível pela conta `agente-ia-vault@lab.local` (papel `User`,
-permissão de edição concedida — ver runbook). Cada item dessa collection que
-deve virar env var local precisa de um campo customizado `env_prefix`
-(ex.: `PROXMOX_ADMIN`); `scripts/vault-refresh.sh` lê todos os itens da
-collection e materializa, por item, `<PREFIX>_USERNAME` e `<PREFIX>_PASSWORD`
-em `~/.env.vault-secrets`. Itens sem esse campo são listados e ignorados
-(nunca adivinha nome de env var a partir do título).
+permissão de edição concedida — ver runbook). `scripts/vault-refresh.sh` lê
+todos os itens da collection e materializa dois formatos (ver cabeçalho do
+script para o detalhe completo):
+
+- item *login* com campo customizado `env_prefix` → `<PREFIX>_USERNAME` /
+  `<PREFIX>_PASSWORD` em `~/.env.vault-secrets` (tokens, user+senha).
+- item *nota segura* com campo `materialize_path` → conteúdo de `notes`
+  escrito literalmente nesse path (chave SSH, kubeconfig).
+
+Itens sem nenhum desses campos são listados e ignorados (nunca adivinha
+formato a partir do título).
+
+**Itens atuais (2026-10-23):**
+
+| Item | env_prefix / materialize_path | Escopo |
+|---|---|---|
+| Proxmox — agente-ia-admin | `PROXMOX_ADMIN` | Administrator completo (ver memória "infra-lab-agent-proxmox-admin-access", decisão deliberada só pra Proxmox) |
+| Proxmox — agente-ia | `PROXMOX_AGENT` | `PVEAuditor`, somente leitura |
+| NetBox — agente-ia | `NETBOX_AGENT` | view-only, `write_enabled: false` |
+| SSH — agente-ia | `~/.ssh/agent-ia/agente_ia_ed25519` | sudo restrito a diagnóstico read-only, todos os nós K3s |
+| Kubeconfig — agente-ia | `~/.kube/agent-ia.yaml` | ServiceAccount + ClusterRole read-only |
+| Harbor — agente-ia | `HARBOR_AGENT` | robot account de sistema, só pull/list em todos os projetos |
+
+**Pendentes (não migrados ainda, mecanismo de bootstrap de cada ferramenta
+não permite gerar credencial nova sem antes ter uma):**
+
+- **OmniRoute**: tem comando próprio pra tokens escopados
+  (`omniroute tokens create --scope read`), mas esse comando exige um
+  "management token" diferente da `OMNIROUTE_API_KEY` normal — não
+  identificado ainda como obtê-lo (possivelmente só via `omniroute login`
+  OAuth). `secrets/env.omniroute.enc.yaml` continua sendo a fonte via SOPS
+  por enquanto.
+- **BookStack**: não tem API para se auto-criar um token — só UI
+  (Settings → API Tokens → Create Token). `secrets/env.bookstack.enc.yaml`
+  continua sendo a fonte via SOPS por enquanto (quando criado).
 
 ```bash
 cd infra-lab && git pull

@@ -1569,6 +1569,32 @@ atual (`secrets/README.md`).
 
 ---
 
+### P40: Harbor migrado pro Vaultwarden (robot account) — OmniRoute e BookStack ficaram pendentes (2026-10-23)
+
+**Harbor:** robot account de sistema (`robot$agente-ia`) criada pelo humano
+via UI (Administration → Robot Accounts), escopo só pull/list em todos os
+projetos (`amactive`, `amfit`, `library`, `realtpmsys`,
+`training-performance-hub`). Validada via API antes de ir pro Vaultwarden:
+`GET /api/v2.0/projects` lista os 5 projetos, `DELETE
+/api/v2.0/projects/library` retorna `403`. Item criado com `env_prefix =
+HARBOR_AGENT`.
+
+**OmniRoute — tentativa, não concluída:** o CLI (`omniroute tokens create
+--scope read`) existe exatamente pra esse caso (token escopado só-leitura,
+separado das chaves de provider upstream que `omniroute keys` gerencia), mas
+exige um "management token" que não é a `OMNIROUTE_API_KEY` normal
+(confirmado: `OMNIROUTE_API_KEY='<valor>' omniroute tokens create ...`
+retornou `Invalid management token`, mesmo rodando localmente como root no
+CT). Não foi investigado mais a fundo (provavelmente precisa de
+`omniroute login` via OAuth). `env.omniroute.enc.yaml` continua sendo a
+fonte via SOPS.
+
+**BookStack — não tentado:** não existe endpoint de API para criar um token
+sem já ter um token/sessão admin — só UI (Settings → API Tokens → Create
+Token). Fica pendente.
+
+---
+
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
 
 > **Decisão e comparativo de provedores:** ver [ADR-015](./adr.md#adr-015).
