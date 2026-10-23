@@ -11,13 +11,22 @@
 # resto. Tudo que está DENTRO da collection Agent-Scoped (tokens, senhas de
 # apps, etc.) é gerenciado direto no Vaultwarden, sem passar por SOPS.
 #
-# Convenção de item: cada item do Vaultwarden que deve virar env var local
-# precisa de um campo customizado "env_prefix" (ex: PROXMOX_ADMIN). O script
-# escreve:
-#   export <PREFIX>_USERNAME="<login.username>"
-#   export <PREFIX>_PASSWORD="<login.password>"
-# Itens sem esse campo são listados mas ignorados (evita adivinhar nome de
-# env var a partir do título do item).
+# Convenção de item — dois formatos suportados, pelo campo customizado presente:
+#
+#   1) Login (username/password) com campo "env_prefix" (ex: PROXMOX_ADMIN):
+#        export <PREFIX>_USERNAME="<login.username>"
+#        export <PREFIX>_PASSWORD="<login.password>"
+#      vai para ~/.env.vault-secrets.
+#
+#   2) Nota segura (segredo multi-linha: chave SSH, kubeconfig) com campo
+#      "materialize_path" (ex: ~/.ssh/agent-ia/agente_ia_ed25519): o conteúdo
+#      de "notes" é escrito literalmente nesse path (chmod 600). Campo
+#      opcional "derive_pubkey=true" roda `ssh-keygen -y` em cima do arquivo
+#      materializado e grava o .pub ao lado (chmod 644) — usado pra não
+#      precisar guardar a chave pública (não é segredo) como item separado.
+#
+# Itens sem nenhum desses campos são listados mas ignorados (evita adivinhar
+# formato a partir do título/tipo do item).
 #
 # Requer: bw (Bitwarden CLI), jq, sops, age — mesmo bootstrap de
 # scripts/secrets-bootstrap.sh.
@@ -114,7 +123,7 @@ if [ -z "$COLLECTION_ID" ]; then
 fi
 
 # -----------------------------------------------------------------------
-# 4. Materializa cada item com campo "env_prefix" em ~/.env.vault-secrets
+# 4. Materializa cada item (login->env var, ou nota segura->arquivo)
 # -----------------------------------------------------------------------
 umask 077
 {
@@ -125,10 +134,31 @@ ITEMS="$(bw list items --organizationid "$ORG_ID" --collectionid "$COLLECTION_ID
 COUNT=0
 SKIPPED=0
 while IFS= read -r item; do
-  PREFIX="$(echo "$item" | jq -r '(.fields // []) | map(select(.name=="env_prefix")) | .[0].value // empty')"
   NAME="$(echo "$item" | jq -r '.name')"
+  PREFIX="$(echo "$item" | jq -r '(.fields // []) | map(select(.name=="env_prefix")) | .[0].value // empty')"
+  MATERIALIZE_PATH="$(echo "$item" | jq -r '(.fields // []) | map(select(.name=="materialize_path")) | .[0].value // empty')"
+  DERIVE_PUBKEY="$(echo "$item" | jq -r '(.fields // []) | map(select(.name=="derive_pubkey")) | .[0].value // empty')"
+
+  if [ -n "$MATERIALIZE_PATH" ]; then
+    EXPANDED_PATH="${MATERIALIZE_PATH/#\~/$HOME}"
+    mkdir -p "$(dirname "$EXPANDED_PATH")"
+    echo "$item" | jq -r '.notes // empty' > "$EXPANDED_PATH"
+    chmod 600 "$EXPANDED_PATH"
+    echo "  ✓ $EXPANDED_PATH  (item: $NAME)"
+    COUNT=$((COUNT + 1))
+    if [ "$DERIVE_PUBKEY" = "true" ]; then
+      if ssh-keygen -y -f "$EXPANDED_PATH" > "${EXPANDED_PATH}.pub" 2>/dev/null; then
+        chmod 644 "${EXPANDED_PATH}.pub"
+        echo "  ✓ ${EXPANDED_PATH}.pub (derivada de $EXPANDED_PATH)"
+      else
+        echo "  ⚠ falha ao derivar chave pública de $EXPANDED_PATH" >&2
+      fi
+    fi
+    continue
+  fi
+
   if [ -z "$PREFIX" ]; then
-    echo "  ⚠ item '$NAME' sem campo env_prefix — ignorado"
+    echo "  ⚠ item '$NAME' sem env_prefix nem materialize_path — ignorado"
     SKIPPED=$((SKIPPED + 1))
     continue
   fi

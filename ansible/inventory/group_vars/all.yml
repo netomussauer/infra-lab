@@ -15,7 +15,7 @@ ansible_ssh_common_args:     "-o StrictHostKeyChecking=no -o UserKnownHostsFile=
 # Chave pública (não é segredo) do usuário agente-ia — conta de escopo
 # reduzido para sessões de agente de IA. A privada fica só em
 # secrets/env.agent.enc.yaml (ver secrets/README.md), nunca neste arquivo.
-agente_ia_ssh_public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICMcu4C5BzMN7n20v06+H0/aumomvirdtFHTUwMa2rfz agente-ia@lab"
+agente_ia_ssh_public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFfTMrMpNXa0/JcJohjBLMfus302BRsKUjO06ZwJUnQx agente-ia@lab (rotacao 2026-10-23)"
 
 # ---------------------------------------------------------------------------
 # Rastreabilidade do laboratório (equivalente às tags do Terraform)

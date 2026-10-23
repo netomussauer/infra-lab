@@ -93,11 +93,23 @@ Em cada host que consome, `git pull && ./scripts/secrets-refresh.sh` pega a vers
 
 ## Credenciais de agente de IA
 
-`env.agent.enc.yaml` guarda um conjunto de credenciais **separado e de escopo
+> ⚠️ **Desde 2026-10-23, este arquivo está obsoleto/substituído.** Todo o
+> conjunto abaixo foi **rotacionado** e migrado para a collection
+> `Agent-Scoped` do Vaultwarden (ver seção "Vaultwarden como fonte de
+> secrets" mais abaixo, e `docs/runbook.md` P39) — use
+> `./scripts/vault-refresh.sh`, não mais `secrets-refresh.sh`, para
+> credenciais de agente. `env.agent.enc.yaml` ainda existe no repo mas seus
+> valores **não funcionam mais** (tokens/chaves antigos foram revogados na
+> rotação); mantido só para contexto histórico até ser removido (bloqueado
+> para remoção automática pelo classificador do Claude Code —
+> `[Irreversible Local Destruction]` — precisa ser apagado manualmente:
+> `git rm secrets/env.agent.enc.yaml`).
+
+`env.agent.enc.yaml` guardava um conjunto de credenciais **separado e de escopo
 reduzido**, criado em 2026-09-18 especificamente para sessões de agente de IA
 (Claude Code e afins) rodando neste WSL. A diferença para os outros arquivos
-não é só "mais uma credencial encriptada" — é que, uma vez decriptado, esse
-conjunto **não tem os mesmos privilégios** que as credenciais admin:
+não era só "mais uma credencial encriptada" — é que, uma vez decriptado, esse
+conjunto **não tinha os mesmos privilégios** que as credenciais admin:
 
 | Credencial | Escopo | Onde foi criada |
 |---|---|---|
@@ -107,23 +119,23 @@ conjunto **não tem os mesmos privilégios** que as credenciais admin:
 | `AGENT_SSH_PRIVATE_KEY`/`AGENT_SSH_PUBLIC_KEY` | usuário Linux `agente-ia` (criado por `ansible/playbooks/01-base-setup.yml`, tag `agente-ia`) em todos os nós do cluster — sudo restrito a uma allowlist de comandos de diagnóstico (`systemctl status`, `journalctl`, `df`, `free`, `crictl ps/logs`, etc.), **sem** `NOPASSWD:ALL` como o `labadmin` | `/etc/sudoers.d/agente-ia` em cada nó |
 | `AGENT_KUBECONFIG` | `ServiceAccount agente-ia` (namespace `kube-system`) + `ClusterRole agente-ia-readonly` — leitura ampla, **sem** acesso a `Secrets`, sem nenhuma permissão de escrita | `kubernetes/bootstrap/agente-ia-rbac.yaml` |
 
-Uma sessão de agente deve carregar **só** `~/.env.agent` (via
-`./scripts/secrets-refresh.sh`, que já materializa `AGENT_SSH_PRIVATE_KEY` em
-`~/.ssh/agent-ia/agente_ia_ed25519` e `AGENT_KUBECONFIG` em
-`~/.kube/agent-ia.yaml`) — nunca `~/.env.proxmox`, `~/.kube/infra-lab.yaml`
-ou a chave `~/.ssh/lab_id_rsa` admin. Qualquer operação que exija privilégio
-maior (escrita em VM, deploy no cluster, restart de serviço) deve ser feita
-pelo humano com as credenciais admin, não contornada dando mais escopo ao
-agente.
+Uma sessão de agente deve carregar **só** `~/.env.vault-secrets` +
+`~/.ssh/agent-ia/agente_ia_ed25519` + `~/.kube/agent-ia.yaml` (via
+`./scripts/vault-refresh.sh`, ver seção "Vaultwarden como fonte de secrets")
+— nunca `~/.env.proxmox`, `~/.kube/infra-lab.yaml` ou a chave
+`~/.ssh/lab_id_rsa` admin. Qualquer operação que exija privilégio maior
+(escrita em VM, deploy no cluster, restart de serviço) deve ser feita pelo
+humano com as credenciais admin, não contornada dando mais escopo ao agente.
 
-**Rotação/revogação**: como os tokens Proxmox/NetBox já expiram sozinhos em
-90 dias, a rotação de rotina é automática (é só gerar novos antes do prazo).
-Para revogar imediatamente: apagar o token em Proxmox/NetBox, deletar o
-Secret `agente-ia-token`/`ServiceAccount agente-ia` do cluster
-(`kubectl delete -f kubernetes/bootstrap/agente-ia-rbac.yaml`), remover o
-usuário `agente-ia` dos nós (Ansible) — e por fim rotacionar/reencriptar
-`env.agent.enc.yaml` com os valores novos, igual ao fluxo de qualquer outro
-secret deste diretório.
+**Rotação/revogação (fluxo atual, pós-migração para Vaultwarden)**: os
+tokens Proxmox/NetBox expiram sozinhos em 90 dias. Pra rotacionar: gerar
+token/chave/kubeconfig novo na origem (Proxmox/NetBox/Ansible/K8s), editar o
+item correspondente na collection `Agent-Scoped` do Vaultwarden (pela conta
+owner ou pela própria conta do agente, que tem permissão de edição) e rodar
+`vault-refresh.sh` de novo. Pra revogar imediatamente: apagar o token em
+Proxmox/NetBox, deletar o Secret/ServiceAccount do cluster, remover o
+usuário `agente-ia` dos nós — e apagar o item correspondente no Vaultwarden
+(não há mais SOPS nesse caminho).
 
 ## Credencial do túnel Cloudflare (exposição pública)
 
