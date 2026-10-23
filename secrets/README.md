@@ -11,8 +11,11 @@ Credenciais do lab criptografadas via **SOPS + age**, versionadas no git.
 | `kubeconfig.enc.yaml` | `~/.kube/infra-lab.yaml` | Admin kubeconfig do cluster K3s |
 | `ssh-keys.enc.yaml` | `~/.ssh/{id_ed25519,lab_id_rsa}{,.pub}` | Chaves SSH usadas para acesso ao lab |
 | `app-passwords.enc.yaml` | `~/.env.lab-apps` | Senhas admin: Grafana, NetBox token, Gitea admin, etc |
-| `env.agent.enc.yaml` | `~/.env.agent` | Credenciais de **escopo reduzido** para sessões de agente de IA (Claude Code e afins) — ver seção "Credenciais de agente de IA" abaixo |
 | `env.vaultwarden-agent.enc.yaml` | `~/.env.vaultwarden-agent` | Login (email + senha mestra) da conta `agente-ia-vault@lab.local` no Vaultwarden — bootstrap mínimo que destrava o resto via `scripts/vault-refresh.sh`, ver seção "Vaultwarden como fonte de secrets" abaixo |
+
+> `env.agent.enc.yaml` (credenciais de agente de IA) foi **removido** em
+> 2026-10-23 — substituído pela collection `Agent-Scoped` do Vaultwarden
+> (ver seção "Vaultwarden como fonte de secrets" e `docs/runbook.md` P39/P42).
 
 ## Fluxo — host novo entra no lab
 
@@ -91,19 +94,15 @@ Em cada host que consome, `git pull && ./scripts/secrets-refresh.sh` pega a vers
   e for o único recipient, **os secrets ficam permanentemente inacessíveis**.
   Guarde uma cópia offline (papel, dispositivo separado, cofre).
 
-## Credenciais de agente de IA
+## Credenciais de agente de IA (histórico — `env.agent.enc.yaml` removido)
 
-> ⚠️ **Desde 2026-10-23, este arquivo está obsoleto/substituído.** Todo o
-> conjunto abaixo foi **rotacionado** e migrado para a collection
-> `Agent-Scoped` do Vaultwarden (ver seção "Vaultwarden como fonte de
-> secrets" mais abaixo, e `docs/runbook.md` P39) — use
-> `./scripts/vault-refresh.sh`, não mais `secrets-refresh.sh`, para
-> credenciais de agente. `env.agent.enc.yaml` ainda existe no repo mas seus
-> valores **não funcionam mais** (tokens/chaves antigos foram revogados na
-> rotação); mantido só para contexto histórico até ser removido (bloqueado
-> para remoção automática pelo classificador do Claude Code —
-> `[Irreversible Local Destruction]` — precisa ser apagado manualmente:
-> `git rm secrets/env.agent.enc.yaml`).
+> ⚠️ **Desde 2026-10-23, este mecanismo foi substituído.** Todo o conjunto
+> abaixo foi **rotacionado** e migrado para a collection `Agent-Scoped` do
+> Vaultwarden (ver seção "Vaultwarden como fonte de secrets" mais abaixo, e
+> `docs/runbook.md` P39/P42) — use `./scripts/vault-refresh.sh`, não mais
+> `secrets-refresh.sh`, para credenciais de agente.
+> `env.agent.enc.yaml` foi removido do repo (`git rm`); seção mantida só
+> como registro histórico de como/onde cada credencial original foi criada.
 
 `env.agent.enc.yaml` guardava um conjunto de credenciais **separado e de escopo
 reduzido**, criado em 2026-09-18 especificamente para sessões de agente de IA
