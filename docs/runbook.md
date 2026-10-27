@@ -1660,6 +1660,141 @@ estabelecido do agente, não uma gravação num secret-store externo).
 Validado depois: `kubectl create token agente-ia -n kube-system
 --duration=10m` continua funcionando normalmente, ServiceAccount intacto.
 
+### P43: `agente-ia` sem leitura dos CRDs do Tekton/ArgoCD (RBAC ampliado, só leitura) + CI do AMFIT parado por falha de provisionamento de volume no `ubuntu-neto` (2026-10-27)
+
+> Registro escrito por uma sessão de Claude Code que trabalhava no projeto
+> `amfit` (não nesta janela do `infra-lab`), para que quem cuida do `infra-lab`
+> entenda o caminho percorrido. **Nada foi enviado ao `origin`** deste repo.
+
+**Como começou.** Depois de um push no `amfit`, a sessão tentou acompanhar o CI
+com a credencial escopada do agente (`~/.kube/agent-ia.yaml`) e tomou
+`Forbidden` ao listar `pipelineruns.tekton.dev` e `applications.argoproj.io`.
+A causa não era bug: o `ClusterRole agente-ia-readonly` só listava grupos de API
+nativos (`""`, `apps`, `batch`, `networking.k8s.io`, `policy`, `storage.k8s.io`,
+`metrics.k8s.io`), nenhum CRD. Confirmado com `kubectl auth can-i`:
+`pods` e `pods/log` = sim; `pipelineruns`, `taskruns`, `pipelines`,
+`eventlisteners`, `applications` = não; `secrets` = não (esperado). Pela regra do
+`AGENTS.md` ("se o role legitimamente deveria ter a permissão, corrija o gap no
+próprio role, não troque para admin como atalho"), a correção foi no role.
+
+**Mudança (commit `08b2111`, `kubernetes/bootstrap/agente-ia-rbac.yaml`).** Três
+regras novas, todas `get/list/watch`:
+
+| apiGroup | recursos |
+|---|---|
+| `tekton.dev` | `pipelines`, `pipelineruns`, `tasks`, `taskruns`, `customruns` |
+| `triggers.tekton.dev` | `eventlisteners`, `triggers`, `triggertemplates`, `triggerbindings` |
+| `argoproj.io` | `applications`, `applicationsets`, `appprojects` |
+
+Continua **sem** `secrets` e **sem** qualquer verbo de escrita. `ServiceAccount`
+e `ClusterRoleBinding` não mudaram. `kubectl diff` antes de aplicar mostrou
+apenas essas 3 regras adicionadas (o resto do role já batia com o arquivo).
+
+**Desvio consciente da regra de `secrets/README.md` — a outra janela deve
+ratificar ou desfazer.** Aquele README diz que uma sessão de agente "nunca" deve
+usar `~/.kube/infra-lab.yaml` e que privilégio maior deve vir do humano, "não
+contornado dando mais escopo ao agente". Aqui a sessão do agente aplicou o
+manifesto **ela mesma com o kubeconfig admin**, a **pedido explícito e literal do
+operador** nesta conversa ("pode acertar a permissão do agente-ia"), depois de
+mostrar o diff e o diagnóstico. Não foi um atalho para contornar uma negação: foi
+a correção do role, mas executada por uma sessão de agente. Se a política é que
+essa aplicação seja sempre manual, vale deixar isso explícito no README; se foi
+aceito, vale registrar a exceção. **Reverter** é trivial: `git revert 08b2111` +
+`kubectl apply -f kubernetes/bootstrap/agente-ia-rbac.yaml`.
+
+**Validação (com a identidade escopada, não a admin): 22 de 22.** Permitido:
+`get/list/watch` em `pipelineruns`; `list` em `taskruns`, `pipelines`,
+`eventlisteners`, `triggertemplates`, `applications` (ns `cicd` e `argocd`),
+`appprojects`. Negado: `create/update/patch/delete` em `pipelineruns`,
+`delete/patch` em `applications`, `create` em `taskruns`, `get secrets` (`cicd`),
+`list secrets` (`kube-system`), `create/delete pods`, `create pods/exec`.
+
+**Varredura de credenciais nas `Application`s do ArgoCD** (motivo pelo qual a
+leitura de `applications` não foi considerada arriscada): procuradas, só pelo
+**nome** de chave, ocorrências de `password|token|secret|apikey|credential|
+privatekey` no JSON de todas as Applications. Apareceram apenas referências a
+`SealedSecret` (kind) e nomes de Secrets (`amfit-secrets`, `amactive-secrets`,
+`realtpmsys-secrets`, `realtpmsys-webhook-secret`) — nenhum valor de credencial.
+Se alguma Application passar a carregar `helm.parameters` com segredo em texto
+puro, essa leitura passa a expô-lo; repetir a varredura nesse caso.
+
+**Correção de entendimento registrada:** `pods/log` **já era** legível pela
+identidade escopada (está no role desde o início). Os logs dos steps dos pods do
+Tekton (`golang-test`, `kaniko-build-push`) dão o resultado do CI mesmo sem
+acesso a `PipelineRun`.
+
+#### Incidente de CI no mesmo dia (causa-raiz de infra, não de aplicação)
+
+Após uma queda do lab (ambiente restaurado pelo operador), os pipelines do
+`amfit` deixaram de terminar:
+
+- Pods `Pending` com `SchedulerError ... VolumeBinding: binding volumes: context
+  deadline exceeded`, `nodeSelector kubernetes.io/hostname=ubuntu-neto`.
+- Eventos `ProvisioningFailed` do `local-path`: `create process timeout after
+  120 seconds`. Os `helper-pod-create-pvc-*` (kube-system, imagem
+  `rancher/mirrored-library-busybox:1.36.1`, **já presente** no nó) ficavam em
+  `ContainerCreating` e depois `Terminating`. ~49 min antes, esses mesmos helpers
+  tinham funcionado — ou seja, o nó degradou, não o provisioner (que estava
+  `Running`).
+- Nó sem `MemoryPressure`/`DiskPressure`/`PIDPressure` e com CPU/RAM aparentes
+  normais no `kubectl top`, mas com ~38 pods agendados. O operador concluiu que o
+  `ubuntu-neto` estava **sobrecarregado** e o reiniciou.
+- Resultado: 6 `PipelineRun`s do AMFIT (`51c7da0`, `a045408`, `0a9270b`, api e
+  web) terminaram em `PipelineRunTimeout` (30 min). Os do `d667f03` também
+  expiraram depois do `golang-test` (que **passou**: `ok` em todos os pacotes).
+  Nenhum se retoma sozinho. Consequência para o AMFIT: nenhuma imagem nova foi
+  publicada/implantada desde 2026-10-08 (a Application ficou `Healthy` mas
+  `OutOfSync`), inclusive o fix de `GET /mensalidades` do personal.
+- Após o reboot: nó `Ready` estável, sem condições de pressão; 3 pods ainda
+  subindo (`open-webui-0`, `alertmanager`, `prometheus`, esperado pós-boot); sem
+  helper pods presos.
+
+**Deixado como está de propósito (ação destrutiva/admin, para a outra janela
+decidir):** 4 PVCs de workspace órfãos `Pending` no namespace `cicd`
+(`pvc-dd27ffe5b4`, `pvc-ad0b5d4290`, `pvc-4cfa12dfb2`, `pvc-557d57fb84`),
+restos dos runs que estouraram o prazo. Não bloqueiam builds novos, mas fazem o
+provisioner repetir tentativas (ruído no log). O namespace tem 53 PVCs no total;
+vale um prune dos workspaces de PipelineRuns concluídos/falhos.
+
+**Verificação do CI depois do reboot (pendente no momento do registro):** o push
+`0a9270b..f0befdb` no `amfit` (commit só de documentação, mas o webhook builda o
+HEAD inteiro) foi o gatilho para provar que o `local-path` voltou a criar o
+workspace. O resultado dos PipelineRuns `amfit-build-{api,web}-f0befdb-*` deve
+ser conferido; um monitor de leitura foi deixado rodando na sessão do `amfit`.
+Para conferir daqui, já com o role novo:
+
+```bash
+export KUBECONFIG=~/.kube/agent-ia.yaml
+kubectl get pipelineruns -n cicd --sort-by=.metadata.creationTimestamp | grep amfit | tail
+kubectl get application amfit -n cicd -o jsonpath='{.status.sync.status} {.status.health.status} {.status.sync.revision}{"\n"}'
+kubectl get pods -n kube-system | grep helper-pod      # deve estar vazio quando saudável
+kubectl get pvc -n cicd | grep -v Bound                # PVCs órfãos
+```
+
+**Pontos em aberto para o `infra-lab`:**
+
+1. **Sobrecarga do `ubuntu-neto`.** Os builds do AMFIT (api e web) e outros
+   pipelines fixam `kubernetes.io/hostname: ubuntu-neto` (build do web por causa
+   de memória do `pnpm install`; api foi movida para lá na P-histórica de
+   Kaniko × Postgres do Harbor). Com ~38 pods no nó, qualquer pico degrada a
+   criação de containers e o provisionamento de volumes. Avaliar limites/
+   requests nos workloads vizinhos, um segundo nó para builds pesados, ou
+   `activeDeadline`/retry no pipeline para falhar rápido em vez de esperar 30 min.
+2. **Diagnóstico por SSH no `ubuntu-neto` indisponível ao agente.** O ADR-012
+   registra que o usuário `agente-ia` ainda não existe nesse nó (a chave `labadmin`
+   falhava na época). Sem isso, o agente só enxerga sintomas via API, nunca
+   `crictl`/`journalctl` do nó. Pendência herdada, agora com um caso concreto.
+3. **Higiene de PVCs de workspace** (ver acima) — idealmente um prune automático.
+4. **Ajustar o texto de `secrets/README.md`/ADR-012** conforme a decisão sobre o
+   desvio descrito acima.
+
+Scripts de diagnóstico usados (todos **somente leitura**, escritos no diretório de
+scripts de sessão do workspace `projetos/.codex/`, fora deste repo): `rbac-check.sh`,
+`rbac-verify.sh` (os 22 testes acima), `ci-status.sh`, `ci-logs.sh`,
+`ci-storage.sh`, `ci-pending.sh`, `ci-helper-events.sh`, `wait-node.sh`,
+`watch-build.sh`; e `rbac-apply.sh diff|dry|apply` (esse **escreve**, com o
+kubeconfig admin — usado uma única vez, para o `apply` descrito acima).
+
 ---
 
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)

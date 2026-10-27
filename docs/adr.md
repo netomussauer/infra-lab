@@ -451,7 +451,7 @@ Sessões de agente de IA (Claude Code e afins) rodando no WSL do host de dev pas
 
 - **Proxmox:** usuário `agente-ia@pve`, role `PVEAuditor` (só auditoria — sem `VM.Allocate`, `Sys.Modify`, `Sys.PowerMgmt`), token com expiração de 90 dias.
 - **SSH:** usuário Linux `agente-ia` em todos os nós (criado por `ansible/playbooks/01-base-setup.yml`), chave própria, `sudoers` restrito a uma allowlist de comandos de diagnóstico (`systemctl status`, `journalctl`, `df`, `free`, `crictl ps/logs`, etc.) — sem `NOPASSWD:ALL`.
-- **Kubernetes:** `ServiceAccount agente-ia` (namespace `kube-system`) + `ClusterRole agente-ia-readonly` — leitura ampla, **sem** acesso a `Secrets`, sem nenhuma permissão de escrita (`kubernetes/bootstrap/agente-ia-rbac.yaml`).
+- **Kubernetes:** `ServiceAccount agente-ia` (namespace `kube-system`) + `ClusterRole agente-ia-readonly` — leitura ampla, **sem** acesso a `Secrets`, sem nenhuma permissão de escrita (`kubernetes/bootstrap/agente-ia-rbac.yaml`). Em 2026-10-27 o role ganhou leitura dos CRDs do Tekton e do ArgoCD (runbook P43) — continua somente leitura.
 - **NetBox:** usuário `agente-ia` (não-staff, não-superuser), permissão `view`-only, token com `write_enabled: false` e expiração de 90 dias.
 
 Distribuídas via o mesmo fluxo SOPS+age já existente (`secrets/env.agent.enc.yaml`, ver ADR-011 e `secrets/README.md`), não um mecanismo novo.
