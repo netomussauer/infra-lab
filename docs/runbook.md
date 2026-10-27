@@ -1756,7 +1756,22 @@ restos dos runs que estouraram o prazo. Não bloqueiam builds novos, mas fazem o
 provisioner repetir tentativas (ruído no log). O namespace tem 53 PVCs no total;
 vale um prune dos workspaces de PipelineRuns concluídos/falhos.
 
-**Verificação do CI depois do reboot (pendente no momento do registro):** o push
+**RESOLVIDO (atualização, 2026-10-27 ~11:57 -03):** os PipelineRuns
+`amfit-build-api-f0befdb-trbpw` e `amfit-build-web-f0befdb-b2g8d` terminaram
+`Succeeded` (api em ~8 min; web logo depois). Os `rollout-restart` reportaram
+`successfully rolled out` e os pods `amfit-api`/`amfit-web` foram recriados
+imediatamente após cada pipeline (0 reinícios; `/healthz` da API e a web
+respondendo 200). Ou seja, o reboot do `ubuntu-neto` resolveu o provisionamento
+de volume e o AMFIT voltou a entregar — o fix de `GET /mensalidades` do personal
+(`facbeb2`) está em produção no lab. Observações que ficam: a Application
+`amfit` segue `OutOfSync`/`Healthy` (já estava assim antes do incidente — provável
+drift causado pelo `kubectl rollout restart` do pipeline sobre o Deployment
+gerenciado pelo ArgoCD), e os Deployments usam a tag `:latest`, contra a
+diretriz de tags rastreáveis do `AGENTS.md` (pendência pré-existente, fora do
+escopo desta entrada). O texto abaixo é o plano de verificação como foi escrito
+antes do resultado:
+
+**Verificação do CI depois do reboot:** o push
 `0a9270b..f0befdb` no `amfit` (commit só de documentação, mas o webhook builda o
 HEAD inteiro) foi o gatilho para provar que o `local-path` voltou a criar o
 workspace. O resultado dos PipelineRuns `amfit-build-{api,web}-f0befdb-*` deve
