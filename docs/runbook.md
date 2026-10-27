@@ -1810,6 +1810,33 @@ scripts de sessão do workspace `projetos/.codex/`, fora deste repo): `rbac-chec
 `watch-build.sh`; e `rbac-apply.sh diff|dry|apply` (esse **escreve**, com o
 kubeconfig admin — usado uma única vez, para o `apply` descrito acima).
 
+**Addendum da sessão `infra-lab` (2026-10-27, ~12:20 -03, re-check pedido pelo
+operador após "problemas no ubuntu-neto e novamente no virt"):** confirmado de
+forma independente que tudo listado acima segue saudável — 6/6 nodes Ready,
+nenhum pod preso, EventListeners (`el-amfit`, `el-amactive`, `el-realtpmsys`,
+`el-gitea`) rodando, `amfit-build-{api,web}-f0befdb-*` com `Succeeded`, os 4
+PVCs órfãos citados acima já estão `Bound` (auto-resolvidos, nenhuma limpeza
+foi necessária).
+
+Achado adicional que esta entrada (escrita do ponto de vista do projeto
+`amfit`) não tinha visibilidade: o host Proxmox **`virt` também reiniciou na
+mesma janela** — uptime de `virt` registrado às ~12:16 era de 3h52min, ou
+seja reboot por volta de **11:21–11:25**, coincidindo quase exatamente com o
+reboot do `ubuntu-neto` descrito acima. `virt` hospeda `k3s-server`
+(control-plane), `k3s-worker-cicd` e `ci-runner` — os três reiniciaram juntos
+e todos os pods do `tekton-pipelines`/`tekton-pipelines-resolvers`
+(hospedados em `ci-runner`) e do `registry`/`cicd` (em `k3s-worker-cicd`)
+mostram o mesmo timestamp de restart (~11:34–11:50), consistente com essa
+janela. Todos recuperaram sozinhos via `onboot=1` (mesmo mecanismo da P34).
+
+Isso sugere que a causa pode não ter sido só "ubuntu-neto sobrecarregado" —
+dois hosts físicos distintos (Proxmox `virt`, bare-metal `ubuntu-neto`)
+tiveram problema na mesma janela de ~5 minutos, o que aponta mais pra uma
+causa ambiental compartilhada (energia, rede) do que pra sobrecarga isolada
+de um nó. Vale considerar isso ao investigar causa raiz, complementando o
+ponto 1 ("Sobrecarga do `ubuntu-neto`") da lista de pontos em aberto acima.
+Nenhuma ação adicional foi necessária nesta verificação.
+
 ---
 
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
