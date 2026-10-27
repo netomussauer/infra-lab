@@ -80,6 +80,32 @@ rules:
     resources:
       - storageclasses
     verbs: ["get", "list", "watch"]
+  # CI/CD — leitura dos CRDs do Tekton e do ArgoCD, para o agente conseguir
+  # acompanhar PipelineRuns/TaskRuns e o estado de sync das Applications sem
+  # depender de inferência por pods. Só get/list/watch; os logs dos steps já
+  # eram legíveis via pods/log. Não inclui Secrets de webhook/registry, que
+  # continuam fora do alcance (ver comentário abaixo).
+  - apiGroups: ["tekton.dev"]
+    resources:
+      - pipelines
+      - pipelineruns
+      - tasks
+      - taskruns
+      - customruns
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["triggers.tekton.dev"]
+    resources:
+      - eventlisteners
+      - triggers
+      - triggertemplates
+      - triggerbindings
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["argoproj.io"]
+    resources:
+      - applications
+      - applicationsets
+      - appprojects
+    verbs: ["get", "list", "watch"]
   # NÃO inclui "secrets" — de propósito. Ler Secret exporia credenciais de
   # outros sistemas (ex. harbor-creds, postgresql secret) mesmo sem intenção.
 ---
