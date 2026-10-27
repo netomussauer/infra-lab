@@ -1837,6 +1837,72 @@ de um nó. Vale considerar isso ao investigar causa raiz, complementando o
 ponto 1 ("Sobrecarga do `ubuntu-neto`") da lista de pontos em aberto acima.
 Nenhuma ação adicional foi necessária nesta verificação.
 
+**Ratificação do desvio (2026-10-27, mesma sessão `infra-lab`):** o operador
+confirmou explicitamente, nesta conversa, que a aplicação do RBAC novo
+(commit `08b2111`, kubeconfig admin usado pela sessão do `amfit`) foi
+**autorizada por ele** — não é um desvio a reverter. `kubectl diff -f
+kubernetes/bootstrap/agente-ia-rbac.yaml` contra o cluster live confirma
+`exit 0` (sem diferença): o manifesto já reflete exatamente o estado
+aplicado. Fica ratificado; não há ação de reversão pendente. A pergunta
+aberta no ponto 4 ("ajustar texto de `secrets/README.md`/ADR-012") segue
+válida como follow-up de documentação, não como dúvida de autorização.
+
+---
+
+### P44: Avaliação de carga do `ubuntu-neto` — achado real é posicionamento, não volume; SSH do `agente-ia` validado (2026-10-27)
+
+**Pedido do operador:** avaliar se a carga do `ubuntu-neto` está correta
+(seguindo a P43) e configurar SSH do `agente-ia` nesse nó.
+
+**SSH — já estava funcional, P43 tinha informação desatualizada.** Testado
+diretamente: `ssh -i ~/.ssh/agent-ia/agente_ia_ed25519 agente-ia@192.168.1.67`
+funciona (`uid=1002`), resultado da P39 (que já tinha criado o usuário e
+instalado a chave nesse nó, inclusive numa segunda tentativa depois de um
+timeout na primeira). Sudo restrito validado: `sudo -n systemctl status` e
+`sudo -n df -h` funcionam sem senha (allowlist), `sudo -n systemctl restart`
+corretamente pede senha (fora da allowlist). Nada precisou ser configurado.
+
+**Carga atual: saudável.** 21 pods, CPU 9%, memória 31% (nó tem 4 CPU /
+8GB). O pico de ~38 pods da P43 foi transitório (builds do AMFIT somados ao
+que já roda ali), não o estado normal.
+
+**Achado real: é posicionamento, não volume.** Três coisas concentradas no
+nó historicamente mais instável do lab, sem nenhum isolamento entre elas:
+
+1. **`shared-infra/postgresql-0` e `redis-0`** — usados por **todos** os
+   projetos do lab — ficam **permanentemente presos** no `ubuntu-neto`
+   porque a StorageClass `local-path` não é portável: o volume vive no
+   disco local do nó onde foi criado, então o pod nunca pode ser agendado
+   em outro lugar sem migrar os dados (confirmado via
+   `pv.spec.nodeAffinity`).
+2. **Stack de monitoramento inteiro** (`kube-prometheus-stack-*`, Loki,
+   Alertmanager) também roda lá.
+3. **Builds do AMFIT fixados explicitamente** via `nodeSelector:
+   kubernetes.io/hostname=ubuntu-neto` no pod do pipeline (confirmado via
+   `kubectl get pod ...-kaniko-build-push-pod-retry1 -o
+   jsonpath='{.spec.nodeSelector}'`) — decisão histórica do projeto AMFIT
+   (memória do `pnpm install`, conflito antigo Kaniko×Postgres do Harbor),
+   não deste repo.
+
+O label `workload=monitoring` do nó **não tem taint correspondente** — é
+só documentação, não impede nada de ser agendado ali. Quando os pods
+pesados do build (golang-test 500m CPU/1Gi RAM, kaniko 500m/768Mi,
+multiplicados por retries) sobem em cima do monitoramento e do banco
+compartilhado num nó de 4 CPU/8GB já historicamente flaky, o nó degrada —
+e como o banco de **todos os projetos** mora ali, o raio de efeito do
+incidente da P43 não ficou restrito ao CI do AMFIT.
+
+**Decisão do operador:** migrar `postgresql-0`/`redis-0` pra outro nó é a
+direção certa a prazo, mas **pausada por ora** — nenhum nó existente é um
+alvo bom sem ressalva: `k3s-worker-cicd`/`ci-runner` são VMs no `virt`
+(já reiniciou 2x nesta sessão — trocaria um SPOF instável por outro),
+`k3s-worker-pve2` está no host Proxmox mais estável (`pve2`, uptime maior)
+mas só tem 2 CPU/~3GB de capacidade total, pouca folga pra Postgres+Redis
+de todos os projetos. Opção considerada e deixada em aberto: provisionar
+uma VM nova dedicada no `pve2` via Terraform, dimensionada especificamente
+pra `shared-infra`, isolada de CI/monitoramento. Nenhuma mudança de infra
+foi feita nesta entrada — só investigação e validação de SSH.
+
 ---
 
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
