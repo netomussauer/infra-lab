@@ -1905,6 +1905,72 @@ foi feita nesta entrada — só investigação e validação de SSH.
 
 ---
 
+### P45: OmniRoute — senha root do console perdida, update npm incompleto por OOM, dashboard 500 (2026-10-28/29)
+
+**Sintoma 1 — console local (TTY/noVNC) pedindo login sem credencial conhecida.**
+O console do CT 107 (`omniroute`, `pve2`) usa autenticação local de SO (PAM),
+diferente do SSH por chave já em uso. `passwd -S root` confirmou que o `root`
+tinha senha definida desde 2026-08-05, nunca documentada em lugar nenhum.
+Resetada via `pct exec 107 -- chpasswd` (ação bloqueada pelo classificador do
+Claude Code — `[Account & Standing-Rule Changes]` — rodada pelo humano) e
+guardada no Vaultwarden (`env_prefix = OMNIROUTE_CT_ROOT`) pra não se perder
+de novo.
+
+**Sintoma 2 — `npm update -g omniroute` "não funcionava".** Na verdade
+funcionava, só demorava ~22 min (791 pacotes) — parecia travado rodando
+interativo. Terminou com sucesso (3.8.49→3.8.52), mas pulou os scripts de
+`postinstall` por padrão de segurança do npm (`allow-scripts`), inclusive o
+do próprio pacote (`node scripts/build/postinstall.mjs`).
+
+**Sintoma 3 — dashboard web em `/home` retornando "Internal Server Error".**
+Investigado depois que o sintoma mudou pra "Loading..." infinito numa aba
+anônima (descartou cache de navegador). Os chunks JS do frontend Next.js
+(`/_next/static/chunks/*.js`) retornavam `500` — confirmado via
+`curl` direto no asset referenciado pelo HTML de `/login`.
+
+**Causa raiz 3a — reinstall anterior morreu por OOM.** Tentativa de rodar
+`npm install -g --allow-scripts=... omniroute@3.8.52` pra forçar os scripts
+pulados morreu com `exit 137` (OOM killer) — o CT só tinha **2GB de RAM**
+(já rodando perto do limite em uso normal: peak de 964MB + 687MB de swap
+visto no `systemctl status` antes mesmo do update). `pve2` (host) só tinha
+1.8GB livre, insuficiente pra simplesmente dobrar a memória do CT sem
+risco. Mitigado parando temporariamente o `immich` (CT 103, 6GB, decisão do
+operador) pra liberar RAM do host, e subindo a memória do `omniroute` de
+2GB pra 4GB via `PUT /nodes/pve2/lxc/107/config`. `immich` restaurado ao
+final.
+
+**Causa raiz 3b — o script de postinstall não gera o frontend (hipótese
+inicial errada).** Rodar `node scripts/build/postinstall.mjs` direto (sem
+`npm`, contornando a permissão de scripts) só copia alguns módulos
+auxiliares (`sql.js`, `node-machine-id`) e sincroniza `.env` — não builda
+nada. O build do frontend (`dist/.build/next/static/chunks/*.js`) **já
+existia no pacote publicado**, não precisa ser gerado localmente.
+
+**Causa raiz 3c — a real, achada por comparação de timestamps.** O processo
+do `systemd` (`omniroute.service`) estava rodando desde **antes** de
+qualquer uma das reinstalações desta sessão (`ps -o lstart` mostrou início
+em 28/10 20:18, enquanto `dist/.build` tinha `mtime` de 29/10 12:37) — o
+servidor mantinha em memória o HTML/manifesto de assets da versão antiga,
+referenciando hashes de chunk que não existem mais no `dist/.build`
+atualizado em disco. **`systemctl restart omniroute.service` resolveu**:
+chunk JS voltou a `200`, `/home` passou a redirecionar corretamente pra
+`/login` (307, comportamento esperado pra sessão não autenticada — nunca
+foi de fato o bug).
+
+**Decisão tomada: manter o CT em 4GB** (não reverter pra 2GB). O uso normal
+antes do incidente já mostrava swap ativo em 2GB — não era só o update que
+precisava de mais memória, o runtime já estava apertado.
+
+**Achado à parte, não resolvido nesta entrada:** o próprio OmniRoute loga
+um aviso de segurança no boot — `/v1/*` (plano de inferência) escuta em
+`0.0.0.0` sem exigir API key por padrão, "reachable by ANY device that can
+route to this host, and requests are billed to your configured providers".
+Mitigação sugerida pelo próprio software: `REQUIRE_API_KEY=true` ou
+`OMNIROUTE_SERVER_HOST=127.0.0.1`. Vale avaliar — fora do escopo desta
+entrada (o pedido original era só o erro do dashboard).
+
+---
+
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
 
 > **Decisão e comparativo de provedores:** ver [ADR-015](./adr.md#adr-015).
