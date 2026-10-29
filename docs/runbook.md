@@ -1969,6 +1969,28 @@ Mitigação sugerida pelo próprio software: `REQUIRE_API_KEY=true` ou
 `OMNIROUTE_SERVER_HOST=127.0.0.1`. Vale avaliar — fora do escopo desta
 entrada (o pedido original era só o erro do dashboard).
 
+**Sintoma 4 — login do dashboard com "Invalid password" mesmo após trocar a
+senha.** Depois do dashboard voltar a carregar (sintoma 3), o usuário
+rodou `omniroute setup --password <valor>` pra definir a senha de admin —
+mas o login continuava rejeitando, inclusive com a senha nova. Investigação
+encontrou a cadeia real de autenticação (nenhuma tabela `users` existe; a
+senha fica como hash bcrypt em `key_value` (`namespace='settings',
+key='password'`), lida por `src/lib/db/settings.ts` e verificada em
+`dist/.build/next/server/app/api/auth/login/route.js` via
+`bcrypt.compare`). Confirmado hash presente e com formato bcrypt válido
+(`$2b$12$...`, 60 chars) — ou seja, o `setup --password` **gravava** algo,
+só não o valor esperado. Testado com `curl` direto no endpoint (bypassando
+o navegador por completo) para isolar se era problema de frontend/cookie:
+seguiu falhando, confirmando que era um problema de dado, não de cache de
+UI. **Causa raiz:** a senha escolhida tinha caracteres especiais que não
+foram capturados corretamente ao passar via `--password "<valor>"` no
+shell (mangling de quoting) — o hash gravado correspondia a uma string
+diferente da senha pretendida. Resolvido trocando a senha de novo, sem os
+caracteres problemáticos. **Lição:** ao usar `setup --password` com senha
+contendo caracteres especiais, preferir o modo interativo (sem `--password`
+na linha de comando, respondendo ao prompt) ou escapar cuidadosamente —
+evita o mesmo problema se o CT precisar de outra troca de senha no futuro.
+
 ---
 
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
