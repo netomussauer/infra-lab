@@ -16,18 +16,20 @@ OmniRoute v3.8.49 (AI Gateway multi-provider LLM) rodando como LXC CT 107 no
 - Config: `/root/.omniroute/.env`.
 
 Expõe **~144 modelos via 14 providers** simultaneamente:
-- `gemini/*` (11 modelos) · `groq/*` (6) · `ollama-local/*` (6 — aponta pra
-  [[ollama-lab]]) · `ollama/*` (6 — duplicado, consolidar) · `auto/*` (38
+- `gemini/*` (11 modelos) · `groq/*` (6) · `auto/*` (38
   roteamento inteligente) · providers free (aug, tllm, ddgw, oc, felo, veo,
   pepper, mcode).
 - Auto-routing (`auto/best-coding`, `auto/best-fast`, etc.) escolhe provider
   automaticamente por qualidade/custo/latência.
 
-Integração com clientes do lab:
-- **Continue.dev** (VS Code): backend primário direto no Ollama (baixa
-  latência), OmniRoute como alternativa via `auto/best-coding`.
-- **Open-WebUI**: 2 conexões — Ollama direto (via `ollamaUrls` no helm-values) +
-  OmniRoute como OpenAI-compat (configurado via Admin UI, persiste em SQLite do PVC).
+Integração com clientes do lab (desde que o Ollama foi decomissionado em
+2026-10-30, OmniRoute é o único backend pra ambos):
+- **Continue.dev** (VS Code): `auto/best-coding` via OmniRoute. Config local
+  do usuário ainda precisa ser atualizada pra trocar o `apiBase` que apontava
+  pro Ollama (ver [[continue-dev-config]]).
+- **Open-WebUI**: conexão OpenAI-compat com OmniRoute (configurado via Admin
+  UI, persiste em SQLite do PVC). A conexão direta `ollamaUrls` do
+  helm-values foi removida.
 
 Feature "Memória" latente no schema (`memories`, `memory_fts`, `memory_vec_meta`,
 `skills`, `context_handoffs`) mas **API pública ainda não expõe** na v3.8.49 —

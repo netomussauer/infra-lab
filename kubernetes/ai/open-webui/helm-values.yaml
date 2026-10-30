@@ -15,31 +15,30 @@
 #   http://chat.lab.local          (DNS via Pi-hole)
 #   http://openwebui.lab.local
 #
-# Backend Ollama: 192.168.1.84:11434 (CT 101 @ pve2, GPU GTX 1060)
+# Backend: OmniRoute apenas (ver abaixo). Ollama (CT 101 @ pve2, GPU GTX
+# 1060) foi DESCOMISSIONADO em 2026-10-30 — não estava mais em uso e o
+# host pve2 precisava da RAM de volta. A conexão direta `ollamaUrls` que
+# existia aqui foi removida (apontava pra um IP que não responde mais).
 #
 # ============================================================
 # Integração OmniRoute (adicionada em 2026-08-12, fora deste yaml)
 # ============================================================
-# Além do Ollama direto configurado aqui, o Open-WebUI também tem
-# uma conexão OpenAI-compat apontando pro OmniRoute (AI Gateway do lab):
+# Única fonte de modelos do Open-WebUI agora: conexão OpenAI-compat
+# apontando pro OmniRoute (AI Gateway do lab):
 #
 #   Admin Panel → Settings → Connections → OpenAI
 #     Base URL: http://192.168.1.117:20128/v1  (também `omniroute.lab.local`)
 #     API Key : sk-...   (em ~/.env.omniroute no WSL)
 #
 # Isso NÃO é gerenciado por este helm-values (persiste no SQLite do PVC
-# via Admin UI). Trade-off consciente: config aqui = Ollama direto (baixa
-# latência LAN), config na UI = ~140 modelos extras via OmniRoute (Gemini,
-# Groq, providers free) com fallback e observabilidade.
+# via Admin UI).
 
 # ============================================================
-# Ollama backend — usar instância externa (não instalar Ollama embedded)
+# Ollama backend — removido (ver nota acima). ollama.enabled=false
+# continua certo (nunca usamos Ollama embedded no cluster).
 # ============================================================
 ollama:
   enabled: false
-
-ollamaUrls:
-  - http://192.168.1.84:11434
 
 # Pipelines e Tika desligados para manter footprint enxuto.
 # Pipelines (workload extra Python) só é necessário para function-calling avançado;

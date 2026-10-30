@@ -33,7 +33,7 @@
 
 Este laboratório executa um cluster Kubernetes K3s multi-nó distribuído em hardware heterogêneo (x86_64 e ARMv7), com pipeline CI/CD completo (Gitea → Tekton → Harbor → ArgoCD), monitoramento centralizado (kube-prometheus-stack + Loki) e storage persistente via `local-path` provisioner (disco local dos nós).
 
-Além do cluster K3s, um segundo hipervisor Proxmox (`pve2`) com GPU NVIDIA em PCI passthrough hospeda uma stack de IA fora do Kubernetes, como LXCs nativos (systemd, sem Docker): Ollama (inferência local), Immich (galeria de fotos com ML) e OmniRoute (AI Gateway multi-provider). Esses serviços são consumidos de dentro do cluster pelo Open WebUI (namespace `ai`) e por ferramentas de desenvolvimento (Continue.dev).
+Além do cluster K3s, um segundo hipervisor Proxmox (`pve2`) com GPU NVIDIA em PCI passthrough hospeda uma stack de IA fora do Kubernetes, como LXCs nativos (systemd, sem Docker): Immich (galeria de fotos com ML) e OmniRoute (AI Gateway multi-provider) — Ollama rodou aqui até ser decomissionado em 2026-10-30 por falta de uso. Esses serviços são consumidos de dentro do cluster pelo Open WebUI (namespace `ai`), que hoje usa só o OmniRoute como backend.
 
 ### Princípios adotados
 
@@ -93,15 +93,17 @@ Containers LXC nativos (systemd, sem Docker — Proxmox community-scripts), fora
 
 | LXC | CT ID | IP | Papel |
 |---|---|---|---|
-| `ollama` | 101 | 192.168.1.84 | Ollama v0.30.10 — inferência local (modelos qwen2.5), API OpenAI-compat `:11434`. **Parado desde 2026-09-18** (0% uso de GPU/CPU em 30 dias de métricas — ver `context/facts/ollama-lab.md`) |
 | `immich` | 103 | 192.168.1.85 | Immich v3.0.3 — galeria de fotos self-hosted, Web/API `:2283`, Postgres+vectorchord local, biblioteca via NFS (`/mnt/immich-library`) |
-| `omniroute` | 107 | 192.168.1.117 (DHCP) | OmniRoute v3.8.49 — AI Gateway multi-provider (~144 modelos/14 providers), OpenAI-compat `:20128/v1` |
+| `omniroute` | 107 | 192.168.1.117 (DHCP) | OmniRoute v3.8.52 — AI Gateway multi-provider (~144 modelos/14 providers), OpenAI-compat `:20128/v1` |
 | `netbox` | 100 | 192.168.1.72 | NetBox IPAM — **migrado de `virt` em 2026-09-18** (alívio de memória) |
 | `bookstack` | 106 | 192.168.1.64 | Wiki interna do lab — **migrado de `virt` em 2026-09-18**; IP **estático** desde 2026-09-24 (era DHCP e mudou na migração — runbook P29) |
+| `vaultwarden` | 109 | 192.168.1.73 | Vaultwarden — cofre de secrets do lab (ADR-017) |
 
-> `immich` e `ollama` disputavam a mesma GPU — com o Ollama parado, essa
-> contenção desaparece; ativar CUDA no Immich ML (hoje em CPU) passa a ser
-> viável sem trade-off de VRAM.
+> `ollama` (CT 101, 192.168.1.84) foi **decomissionado em 2026-10-30**
+> (fora de uso desde 2026-09-18, confirmado 0% de uso de GPU/CPU por 30
+> dias antes da parada) — GPU GTX 1060 agora livre para uso exclusivo do
+> `immich`, que pode ativar CUDA no ML (hoje em CPU) sem trade-off de VRAM.
+> Ver `docs/runbook.md` para o registro da remoção.
 
 ---
 
@@ -131,14 +133,14 @@ flowchart TD
             subgraph VMS2["VM KVM"]
                 VM_PVE2["k3s-worker-pve2\n2vCPU / 3GB\n192.168.1.33\nworkload=general"]
             end
-            subgraph LXCS["LXCs nativos (systemd) — GPU compartilhada"]
-                LXC_OLLAMA["ollama (CT 101)\n192.168.1.84:11434\nPARADO desde 2026-09-18"]
+            subgraph LXCS["LXCs nativos (systemd) — GPU dedicada ao immich"]
                 LXC_IMMICH["immich (CT 103)\n192.168.1.85:2283"]
                 LXC_OMNI["omniroute (CT 107)\n192.168.1.117:20128"]
                 LXC_NETBOX["netbox (CT 100)\n192.168.1.72\nmigrado de virt"]
                 LXC_BOOKSTACK["bookstack (CT 106)\n192.168.1.64\nmigrado de virt"]
+                LXC_VAULTWARDEN["vaultwarden (CT 109)\n192.168.1.73"]
             end
-            PVE2 --> VM_PVE2 & LXC_OLLAMA & LXC_IMMICH & LXC_OMNI & LXC_NETBOX & LXC_BOOKSTACK
+            PVE2 --> VM_PVE2 & LXC_IMMICH & LXC_OMNI & LXC_NETBOX & LXC_BOOKSTACK & LXC_VAULTWARDEN
         end
 
         subgraph I5["notebook-i5 — Intel i5-2450M | 8GB | 192.168.1.67"]
@@ -150,7 +152,7 @@ flowchart TD
         end
 
         VM_SERVER <-->|"K3s cluster — Flannel VXLAN"| VM_CICD & VM_RUNNER & VM_PVE2 & K3S_I5 & K3S_RPI
-        LXC_OLLAMA -.->|"OpenAI-compat API\n(consumido pelo namespace ai)"| VM_SERVER
+        LXC_OMNI -.->|"OpenAI-compat API\n(consumido pelo namespace ai)"| VM_SERVER
 
         SWITCH["Switch L2 / Gateway 192.168.1.254"]
         I7 & PVE2H & I5 & RPI & NAS_HOST --- SWITCH
@@ -226,7 +228,6 @@ flowchart TD
 
         subgraph AI["namespace: ai — qualquer nó amd64"]
             OWEBUI["Open WebUI\n192.168.1.209"]
-            GPU_EXP["Service/Endpoints manual\nnvidia-gpu-exporter\n→ aponta pro CT 101 @ pve2"]
         end
 
         subgraph DAEMONSETS["DaemonSets — todos os nós"]
@@ -236,8 +237,7 @@ flowchart TD
         end
 
         CP --> WCICD & RUNNER & MON & EDGE & AI
-        OWEBUI -.->|"OpenAI-compat"| EXT_OLLAMA["ollama @ pve2\n192.168.1.84:11434 (fora do cluster)"]
-        GPU_EXP -.-> EXT_OLLAMA
+        OWEBUI -.->|"OpenAI-compat"| EXT_OMNI["omniroute @ pve2\n192.168.1.117:20128 (fora do cluster)"]
     end
 ```
 
@@ -503,10 +503,9 @@ NetBox (192.168.1.72) é a fonte centralizada de IPAM. O Terraform registra VMs 
 
 | Componente | Nó | RAM request | RAM limit | Notas |
 |---|---|---|---|---|
-| Open WebUI | qualquer amd64 | 100m CPU / 512 Mi | 1000m CPU / 1 Gi | LB 192.168.1.209 · PVC 5Gi local-path · backend Ollama direto (`192.168.1.84:11434`) + OmniRoute via Admin UI |
-| nvidia-gpu-exporter | — | — | — | Service/Endpoints manual (sem pod no cluster) — expõe o exporter do CT 101 (`pve2`) ao Prometheus via ServiceMonitor |
+| Open WebUI | qualquer amd64 | 100m CPU / 512 Mi | 1000m CPU / 1 Gi | LB 192.168.1.209 · PVC 5Gi local-path · backend único: OmniRoute via Admin UI (Ollama decomissionado em 2026-10-30) |
 
-> Os workloads reais de IA (Ollama, Immich, OmniRoute) **não rodam no K3s** — são LXCs nativos no `pve2` (ver [§2.3](#23-lxcs-no-proxmox-pve2--gpu-nvidia-gtx-1060-77-gb-ram)). O namespace `ai` no cluster contém apenas o cliente (Open WebUI) e um exportador de métricas ponte.
+> Os workloads reais de IA (Immich, OmniRoute) **não rodam no K3s** — são LXCs nativos no `pve2` (ver [§2.3](#23-lxcs-no-proxmox-pve2--gpu-nvidia-gtx-1060-77-gb-ram)). O namespace `ai` no cluster contém apenas o cliente (Open WebUI).
 
 ### `edge` (preparado, não implantado — ver ADR-013)
 

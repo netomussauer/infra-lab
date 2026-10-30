@@ -22,6 +22,7 @@ Services systemd:
 - `redis-server.service`
 
 Estado do ML: **rodando em CPU** (pendente ativar CUDA via `onnxruntime-gpu` no
-venv Python + `libcudnn9-cuda-12` — trade-off VRAM com Ollama que já usa a GPU).
+venv Python + `libcudnn9-cuda-12` — GPU GTX 1060 agora dedicada ao immich
+desde que o Ollama foi decomissionado em 2026-10-30, sem trade-off de VRAM).
 
-Referências: [[proxmox-cluster]] · [[ollama-lab]]
+Referências: [[proxmox-cluster]]

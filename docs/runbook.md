@@ -1993,6 +1993,111 @@ evita o mesmo problema se o CT precisar de outra troca de senha no futuro.
 
 ---
 
+### P46: Travamento do `virt` (3º caso) rastreado até I/O wait por link degradado; outage causado por renegociação de NIC; `ollama` decomissionado; `startup` escalonado aplicado (2026-10-30)
+
+**Contexto:** mais um travamento do `virt` precisando de botão de power físico
+(mesmo padrão de P34 e do addendum da P43). Desta vez a causa raiz foi
+rastreada até o fim — não ficou como "provável energia/hardware".
+
+**Investigação — do sintoma de rede ao I/O real.** `pvecm status` mostrava
+quórum do cluster `lab-mussauer` (2 nós, sem QDevice) piscando constantemente
+(70+ quedas de link do corosync numa hora, contra 1-6/dia nos 9 dias
+anteriores — achado isolado de hoje, não crônico). Ping ICMP entre `virt` e
+`pve2` estava perfeito (0% perda, <1ms), descartando problema de rede pura.
+`vmstat` no `virt` revelou a causa real: **~72-85% de I/O wait**, CPU
+praticamente ociosa, 21-23 processos presos em disco. Um `stat` simples num
+arquivo de disco de VM no NFS (`SeagateNAS`, 192.168.1.112) demorou **4min1s**
+pra responder. O corosync "flapping" era sintoma — o processo fica tão
+faminto de I/O que não responde o heartbeat a tempo, mesmo com a rede limpa.
+
+**Causa física encontrada:** a única NIC do `virt` (`enp3s0`, Realtek
+`r8169`/`rtl8168e`) estava negociada em **100Mb/s** em vez de 1Gbps — toda a
+rede do host (gerência, cluster, e I/O de disco de 4 VMs via NFS) dividindo
+um link 10x mais lento que o normal. Isso sozinho explica o I/O wait: 4 VMs
+batendo no NFS ao mesmo tempo após o boot, competindo por ~12.5MB/s em vez
+de ~125MB/s. O NAS (`SeagateNAS`, um Seagate BlackArmor — hardware de
+entrada, antigo) foi checado pelo usuário e não reportou erro de disco,
+reforçando que o gargalo é o link, não o storage em si.
+
+**Erro cometido nesta investigação:** ao tentar corrigir a negociação da NIC
+remotamente (`ethtool -r enp3s0`, depois `ethtool -s enp3s0 speed 1000
+duplex full autoneg on`), o link caiu por completo e não voltou sozinho —
+como é a única interface física do host (carrega SSH, API do Proxmox e todo
+tráfego de VM), isso **derrubou o acesso remoto inteiro ao `virt`**,
+incluindo o controle do cluster (pve2 ficou sem quórum sozinho,
+`Quorate: No`). Não havia caminho de recuperação remoto nem console via
+proxy do cluster (também dependia do mesmo link). Precisou de intervenção
+física (botão de power) do usuário. **Lição: nunca renegociar/reiniciar a
+única interface de rede de um host remoto sem ter um caminho de recuperação
+alternativo (console físico já aberto, segunda NIC, ou pelo menos avisar e
+confirmar antes).** Depois do reboot físico, a NIC voltou ao mesmo patamar
+degradado (100Mb/s Full) — confirma que é mesmo físico (cabo/porta do
+switch/placa), não um estado de software corrigível remotamente. Fica como
+**pendência física para o usuário**: inspecionar/trocar cabo, testar outra
+porta do switch, ou substituir a placa se persistir.
+
+**Mitigação aplicada (não resolve a causa física, mas evita a próxima
+tempestade de I/O):** configurado `startup=order=N,up=M` em todas as
+VMs/CTs do `virt` e do `pve2` (nenhum tinha isso antes — todos subiam juntos
+no boot, por isso a concorrência de I/O). Sequência no `virt`: k3s-server
+(order=1, up=45s) → k3s-worker-cicd (order=2, up=30s) → ci-runner (order=3,
+up=30s) → haos15.2 (order=4). No `pve2`: vaultwarden → opnsense-gw → netbox
+→ k3s-worker-pve2 → omniroute → bookstack → immich (o mais pesado, por
+último). Primeira tentativa de aplicar no `virt` falhou com o mesmo
+`Permission denied`/lock de quórum do episódio de flapping; reaplicado com
+sucesso depois do reboot físico, com o cluster estável.
+
+**Efeito colateral observado pós-reboot:** por alguns minutos as VMs do
+`virt` respondiam normalmente a partir do próprio host mas não de fora
+(`Destination Host Unreachable`) — convergência de ARP/tabela MAC do switch
+ainda não atualizada depois de tanta instabilidade de link no mesmo host.
+Resolveu sozinho sem intervenção, só esperando.
+
+**Decomissionamento do `ollama` (CT 101, pve2) — a pedido do usuário,**
+aproveitando a investigação (não estava mais em uso desde 2026-09-18, já
+documentado como candidato a remoção em `context/facts/ollama-lab.md`):
+
+- `pct destroy 101 --purge 1 --destroy-unreferenced-disks 1` — primeiras 3
+  tentativas falharam com o mesmo erro de lock de quórum do corosync
+  instável (API REST e CLI, mesmo padrão); sucedeu depois que o quórum
+  estabilizou.
+- NetBox: registro IP `192.168.1.84` (id 24) deletado.
+- `kubernetes/ai/open-webui/helm-values.yaml`: removida a conexão direta
+  `ollamaUrls` (apontava pro IP morto) — Open WebUI fica só com OmniRoute.
+  **Apply do helm bloqueado pelo classificador** (deploy ao vivo), comando
+  entregue ao usuário.
+- `kubernetes/ai/nvidia-gpu-exporter/` (Service/Endpoints) e o ConfigMap do
+  dashboard Grafana `nvidia-gpu-dashboard` — removidos do cluster (o
+  exporter rodava dentro do próprio CT do ollama, não existe mais).
+- Pi-hole: registro `ollama.lab.local` removido do ConfigMap e aplicado
+  (rollout restart do deployment).
+- Documentação atualizada: `docs/architecture.md` (tabela de LXCs, 2
+  diagramas mermaid, tabela de capacidade do namespace `ai`), `README.md`,
+  e os fact files do corpus (`context/facts/`): `ollama-lab.md` removido,
+  `proxmox-cluster.md`/`immich-lab.md`/`omniroute-gateway.md` atualizados.
+  GPU GTX 1060 agora dedicada ao `immich` (desbloqueia CUDA sem trade-off
+  de VRAM, já cogitado antes).
+
+**Pendência que só o usuário resolve (fora do repo):** `~/.continue/config.yaml`
+na máquina do usuário apontava o backend primário do Continue.dev direto pro
+Ollama — precisa trocar pra OmniRoute (`apiBase:
+http://192.168.1.117:20128/v1`, model `auto/best-coding`) manualmente.
+Documentado em `context/facts/continue-devcontinue-config.md` como migração
+pendente.
+
+**Achado novo, não relacionado ao ollama:** ao tentar subir o corpus
+atualizado (`context/build-lab-context.py` + `context/omniroute-upload.sh`)
+pro OmniRoute, a chamada a `POST /v1/files` retornou `{"error":{"code":
+"invalid_api_key"}}` — a `OMNIROUTE_API_KEY` guardada em
+`secrets/env.omniroute.enc.yaml` está inválida. Causa provável: as 212
+migrações de banco aplicadas no update do OmniRoute (P45, 3.8.49→3.8.52)
+podem ter invalidado chaves antigas. Corpus local (`context/build/LAB-
+CONTEXT.md`) foi regenerado e está correto, só não foi distribuído.
+**Pendente**: gerar uma chave nova no painel do OmniRoute e atualizar o
+secret.
+
+---
+
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
 
 > **Decisão e comparativo de provedores:** ver [ADR-015](./adr.md#adr-015).

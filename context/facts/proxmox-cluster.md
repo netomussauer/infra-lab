@@ -16,10 +16,10 @@ Cluster Proxmox VE 9.2.3 do infra-lab com 2 nós, ambos `status: online`:
   **GPU NVIDIA GTX 1060 6 GB** (IOMMU group 1). Testes IA / PCI passthrough.
   Desde 2026-09-18 também hospeda: VM `k3s-worker-pve2` (novo worker K3s,
   `workload=general`), CT `netbox` (100) e CT `bookstack` (106) — migrados de
-  `virt` para aliviar a pressão de memória lá. CT `ollama` (101) permanece em
-  `pve2` mas **parado** (`onboot=0`) desde 2026-09-18 — confirmado via
-  Prometheus/RRD do Proxmox 0% de uso de GPU e CPU em 30 dias; ver
-  `context/facts/ollama-lab.md`.
+  `virt` para aliviar a pressão de memória lá. CT `ollama` (101), parado desde
+  2026-09-18 (0% de uso de GPU/CPU confirmado em 30 dias via Prometheus/RRD),
+  foi **decomissionado em 2026-10-30** — GPU GTX 1060 agora dedicada ao
+  `immich`.
 
 Storage no `pve2`: `SeagateNAS` (NFS, ~2.7 TB, compartilhado com `virt` — é o
 que viabilizou a migração rápida de `netbox`/`bookstack` sem cópia de disco),
