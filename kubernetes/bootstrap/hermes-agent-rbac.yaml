@@ -1,0 +1,126 @@
+# bootstrap/hermes-agent-rbac.yaml
+#
+# ServiceAccount + RBAC de escopo reduzido para o Hermes Agent (CT 108, virt)
+# atuando como copiloto de operação do cluster lab-k8s-01. Mesmo padrão do
+# agente-ia (kubernetes/bootstrap/agente-ia-rbac.yaml): leitura ampla,
+# SEM acesso a Secrets, SEM permissão de escrita em nenhum recurso.
+#
+# Hermes é um agente autônomo 24/7 (não uma sessão supervisionada como o
+# Claude Code) — identidade própria e deliberadamente separada do agente-ia,
+# mesmo nível de escopo (read-only).
+#
+# Qualquer operação de escrita (apply, delete, scale, exec, restart) exige o
+# kubeconfig admin (~/.kube/infra-lab.yaml), usado pelo humano.
+#
+# Aplicar: kubectl apply -f kubernetes/bootstrap/hermes-agent-rbac.yaml
+#
+# Token: gerado sob demanda via TokenRequest API (`kubectl create token
+# hermes-agent -n kube-system --duration=2160h`) e materializado via
+# Vaultwarden (ver secrets/README.md, seção "Vaultwarden como fonte de
+# secrets") — mesmo padrão do agente-ia, sem Secret estático vinculado à SA.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hermes-agent
+  namespace: kube-system
+  labels:
+    app.kubernetes.io/name: hermes-agent
+    app.kubernetes.io/component: automation-identity
+    environment: lab
+    lab_id: lab-k8s-01
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: hermes-agent-readonly
+  labels:
+    app.kubernetes.io/name: hermes-agent
+rules:
+  # Leitura ampla — get/list/watch em quase todos os recursos padrão.
+  - apiGroups: [""]
+    resources:
+      - pods
+      - pods/log
+      - services
+      - endpoints
+      - configmaps
+      - namespaces
+      - nodes
+      - events
+      - persistentvolumeclaims
+      - persistentvolumes
+      - replicationcontrollers
+      - serviceaccounts
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources:
+      - deployments
+      - replicasets
+      - statefulsets
+      - daemonsets
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources:
+      - jobs
+      - cronjobs
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources:
+      - ingresses
+      - networkpolicies
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["metrics.k8s.io"]
+    resources:
+      - pods
+      - nodes
+    verbs: ["get", "list"]
+  - apiGroups: ["policy"]
+    resources:
+      - poddisruptionbudgets
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["storage.k8s.io"]
+    resources:
+      - storageclasses
+    verbs: ["get", "list", "watch"]
+  # CI/CD — leitura dos CRDs do Tekton e do ArgoCD, pelo mesmo motivo do
+  # agente-ia: acompanhar PipelineRuns/TaskRuns e sync de Applications sem
+  # depender de inferência por pods.
+  - apiGroups: ["tekton.dev"]
+    resources:
+      - pipelines
+      - pipelineruns
+      - tasks
+      - taskruns
+      - customruns
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["triggers.tekton.dev"]
+    resources:
+      - eventlisteners
+      - triggers
+      - triggertemplates
+      - triggerbindings
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["argoproj.io"]
+    resources:
+      - applications
+      - applicationsets
+      - appprojects
+    verbs: ["get", "list", "watch"]
+  # NÃO inclui "secrets" — de propósito. Ler Secret exporia credenciais de
+  # outros sistemas (ex. harbor-creds, postgresql secret) mesmo sem intenção.
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: hermes-agent-readonly
+  labels:
+    app.kubernetes.io/name: hermes-agent
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: hermes-agent-readonly
+subjects:
+  - kind: ServiceAccount
+    name: hermes-agent
+    namespace: kube-system

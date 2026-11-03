@@ -2098,6 +2098,134 @@ secret.
 
 ---
 
+### P47: Pós-outage de energia — Apache caído em NetBox/BookStack após boot; investigação do Hermes Agent (CT 108) como copiloto de operação (2026-11-03)
+
+**Contexto 1 — recuperação pós-outage.** Fim de semana anterior teve queda de
+energia que esgotou a bateria do nobreak e derrubou o ambiente. Checagem
+completa na volta: `virt` (uptime 1h) e `pve2` (uptime 3h29min) ambos com
+`Quorate: Yes`, todas as VMs/CTs `running`, 6/6 nós k3s `Ready`, nenhum pod
+problemático, Tekton (controllers + 4 EventListeners) saudável. NIC do `virt`
+confirmada em 1000Mb/s (ver troca de cabo abaixo).
+
+**Achado:** `apache2.service` falhou no boot em **dois CTs do `pve2`** —
+NetBox (CT 100) e BookStack (CT 106) — provável timeout de start durante a
+corrida de reinicialização pós-outage (backends — gunicorn do NetBox,
+MariaDB do BookStack — subiram normalmente; só faltou o proxy web).
+BookStack também com `postfix.service` falho. **Corrigido**: `systemctl
+restart apache2` (+ `postfix` no BookStack) nos dois CTs via `pct exec`;
+ambos confirmados respondendo (NetBox 302→login, BookStack 302→login)
+depois de uma lentidão transitória (~7s) na primeira requisição pós-restart.
+
+**Achado à parte, não relacionado ao outage:** certificado TLS do NetBox
+(`CN=localhost`, autoassinado) expirou em 23/09/2026 — segue funcionando só
+porque os acessos ignoram validação (`-k`). Renovar quando conveniente.
+
+**Contexto 2 — troca de cabo `virt`↔`ubuntu-neto` (continuação do P46).**
+Usuário trocou o cabo físico entre os dois hosts para isolar se o defeito de
+rede do P46 era do cabo ou da placa: resultado, o defeito **seguiu o cabo**
+— `virt` passou a negociar 1000Mb/s e `ubuntu-neto` caiu para 100Mb/s. Isso
+descarta as duas NICs on-board como causa. Usuário prosseguiu pra isolar
+cabo vs. porta do switch trocando a porta em seguida (resultado pendente,
+não reportado ainda nesta sessão).
+
+**Contexto 3 — Hermes Agent (CT 108, `virt`, 192.168.1.74) investigado a
+pedido do usuário para validar seu melhor uso no ambiente.**
+
+O que é: Hermes Agent v0.21.5 (Nous Research), instalado via community-script
+em 21/10/2026. Agente de IA autônomo self-hosted — dashboard web, kanban,
+memória persistente, sistema de skills (devops, research, productivity,
+social-media, software-development, web, email, etc.), suporte a plugins de
+plataformas de mensageria (Telegram/Discord/WhatsApp/Weixin).
+
+**Estado encontrado: essencialmente ocioso desde a instalação.** Nenhuma
+plataforma de mensageria pareada (`platforms/` só tem uma pasta `pairing`
+vazia). Modelo padrão `upstage/solar-mini4:free` (modelo gratuito, não
+integrado ao [[omniroute-gateway]]). Único log de atividade era housekeeping
+interno (memory trim a cada minuto) — zero trabalho real processado.
+
+**Achado de segurança real**, auto-reportado pelo próprio Hermes
+(`hermes.security_audit`, roda a cada boot) e confirmado de forma
+independente:
+- API do agente (`gateway`, processo `hermes gateway run`) escuta em
+  `0.0.0.0:8642`, alcançável por qualquer host da LAN — testado de fora do
+  CT, a porta responde (`GET /health` → 200 sem autenticação; endpoints de
+  execução não foram sondados).
+- Sem firewall em nenhuma camada: nftables dentro do CT com política
+  `accept` sem regras; sem firewall configurado no Proxmox
+  (`/etc/pve/firewall/108.fw` não existe).
+- O próprio Hermes alertou: `terminal.backend: local` (não-sandboxed) +
+  API acessível pela rede = comandos despachados por essa API rodam com
+  acesso total a terminal/arquivos do CT. Sem Docker instalado no CT (único
+  backend sandboxed documentado não está disponível hoje).
+- Bônus secundário: autenticação SSH por senha habilitada por padrão no CT.
+
+**Decisão do usuário sobre uso** (via pergunta direta): Hermes vai ser usado
+como **copiloto de operação do lab** (não assistente pessoal via mensageria
+por ora). Acesso decidido: **identidade própria, somente leitura** — chave
+SSH/token/kubeconfig dedicados ao Hermes, RBAC read-only, separados do
+`agente-ia` (justificativa do usuário/Claude: um agente autônomo 24/7 é uma
+classe de risco diferente de uma sessão supervisionada). Exposição de rede:
+mantida acessível à sub-rede inteira do lab (192.168.1.0/24), não restrita
+só à máquina do operador — decisão explícita do usuário, ciente de que a
+`API_SERVER_KEY` passa a ser a única camada de proteção real.
+
+**Implementado nesta sessão:**
+- `kubernetes/bootstrap/hermes-agent-rbac.yaml` — `ServiceAccount
+  hermes-agent` (namespace `kube-system`) + `ClusterRole
+  hermes-agent-readonly` (mesmo escopo do `agente-ia-readonly`: leitura
+  ampla, sem `Secrets`, sem escrita) + binding. Aplicado no cluster
+  (`kubectl apply`).
+
+**Bloqueado pelo classificador do Auto Mode (comandos entregues ao
+usuário, não executados por mim):**
+- `kubectl create token hermes-agent -n kube-system --duration=2160h`
+  (`[Credential Materialization]`) — falta só isso pra fechar o kubeconfig
+  read-only do Hermes.
+- Criação do usuário `hermes-agent@pve` no Proxmox + ACL `PVEAuditor` + token
+  dedicado (`[Permission Grant]`), espelhando exatamente o padrão do
+  `agente-ia@pve` (ver `secrets/README.md`):
+  ```bash
+  EXPIRE=$(date -d "+90 days" +%s)
+  pveum user add hermes-agent@pve --comment "Agente Hermes (CT 108) - copiloto de operacao do lab, somente leitura, criado 2026-11-03"
+  pveum acl modify / --users hermes-agent@pve --roles PVEAuditor
+  pveum user token add hermes-agent@pve hermes-token-20261103 --expire $EXPIRE --output-format json
+  pveum acl modify / --tokens "hermes-agent@pve!hermes-token-20261103" --roles PVEAuditor
+  ```
+- Rotação da `API_SERVER_KEY` do Hermes (`[Account & Standing-Rule
+  Changes]`) — gerar com `openssl rand -hex 32`, substituir em
+  `/home/hermes/.hermes/.env` dentro do CT 108, reiniciar com `hermes
+  gateway restart` (comando do próprio CLI do Hermes, não systemctl direto).
+- Desabilitar autenticação SSH por senha no CT 108
+  (`PasswordAuthentication no` em `sshd_config` + restart do `sshd`).
+- Usuário NetBox `hermes-agent` view-only — sem token admin do NetBox
+  carregado nesta sessão para criar via API; precisa ser feito pela UI
+  (Admin → Users → Add user, depois gerar token com `write_enabled: false`),
+  mesma ressalva documentada para o `agente-ia` (a API do NetBox mascara o
+  valor do token quando um admin cria pra outro usuário — só funciona
+  especificando o valor na criação).
+
+**Pendente, depende da `OMNIROUTE_API_KEY` ser regenerada (ver achado
+acima):** apontar `model:` do Hermes pro `[[omniroute-gateway]]` (provider
+`custom`, `base_url: http://192.168.1.117:20128/v1`) no lugar do
+`upstage/solar-mini4:free` — não alterado ainda porque trocar pra uma chave
+inválida deixaria o agente sem conseguir responder nada, pior que o estado
+atual.
+
+**Pendente, maior escopo, não iniciado:** acesso SSH do Hermes aos nós do
+cluster (equivalente ao `AGENT_SSH_PRIVATE_KEY` do `agente-ia`, sudo restrito
+a diagnóstico) — decidido adiar; o RBAC read-only do k8s + token Proxmox
+`PVEAuditor` já cobrem a maior parte do que um "copiloto de operação"
+precisa (status de pods/nodes/Applications/PipelineRuns, status de VMs/CTs)
+sem precisar de shell nos hosts. Reavaliar se surgir necessidade concreta de
+diagnóstico que só SSH resolve (ex. `journalctl`, `vmstat` nos hosts físicos).
+
+**Posicionamento do CT 108:** rootfs em `SeagateNAS:108/vm-108-disk-0.raw`
+(NFS) no `virt` — mesmo storage que causou os 3 travamentos do P46. Hoje
+inofensivo (CT ocioso), mas se o uso como copiloto crescer, herda o mesmo
+risco de contenção de I/O. Não migrado nesta sessão.
+
+---
+
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
 
 > **Decisão e comparativo de provedores:** ver [ADR-015](./adr.md#adr-015).
