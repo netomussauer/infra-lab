@@ -225,6 +225,7 @@ formato a partir do título).
 | Harbor — agente-ia | `HARBOR_AGENT` | robot account de sistema, só pull/list em todos os projetos |
 | ArgoCD — agente-ia | `ARGOCD_AGENT` | conta local `apiKey`-only, `role:readonly` (padrão do `argocd-rbac-cm`, não está em `role:admin`) |
 | ⚠️ Pi-hole — ADMIN COMPLETO | `PIHOLE_ADMIN` | **não escopado** — Pi-hole v5 não tem conceito de credencial read-only/API token, só a senha admin única. Escolha explícita do usuário em 2026-10-23, ciente do risco (ver runbook P41) |
+| ⚠️ Home Assistant — agente-ia | `HOMEASSISTANT_AGENT` | usuário dedicado `agente-ia`, flag Administrator desligada, Long-Lived Access Token. **Escopo "somente leitura" é só convenção** — a HA não tem RBAC real por entidade/serviço; o token tecnicamente consegue chamar `/api/services` (acionar dispositivos) mesmo sem o flag de admin. Decisão do usuário em 2026-11-04 de usar só pra leitura (states/config/history/logbook), ver runbook P56 |
 
 **Pendentes (não migrados ainda, mecanismo de bootstrap de cada ferramenta
 não permite gerar credencial nova sem antes ter uma):**

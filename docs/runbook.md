@@ -2744,6 +2744,60 @@ mesmo ajuste já feito pro OmniRoute na P45 quando ficou apertado.
 
 ---
 
+### P56: Credencial do `agente-ia` para Home Assistant — achado de que Frigate não está integrado, e uma limitação de escopo real (2026-11-04)
+
+Pedido do usuário: focar no Home Assistant (VM 104, `haos15.2`) e avaliar
+o que falta pro `agente-ia` interagir com ele e propor melhorias.
+
+**Achado 1 — Frigate instalado, mas isolado da HA.** Investigação via
+`qm guest exec 104` (QEMU guest agent, sem precisar de credencial da
+própria HA) encontrou o add-on `app_ccab4aaf_frigate-fa` rodando, mas
+`core.config_entries` não tem nenhum domínio `frigate`/`mqtt`
+configurado — o NVR funciona isolado, sem criar entidades na HA. Porta
+web do Frigate (5000) não é publicada no host, só acessível via Ingress
+autenticado da própria HA. Decisão do usuário: tratar isso em contexto
+separado, não integrado agora.
+
+**Achado 2 — a HA não tem RBAC real.** Diferente de todo o resto das
+identidades do `agente-ia` neste lab (Proxmox `PVEAuditor`, NetBox
+`write_enabled: false`, K8s RBAC, Harbor robot escopado), a Home
+Assistant só tem um flag binário "Administrator" que bloqueia a área de
+Configurações na UI — um usuário não-admin autenticado ainda consegue
+chamar `/api/services` (acionar qualquer dispositivo real da casa) via
+API. Levei essa limitação ao usuário antes de criar a credencial, em vez
+de assumir paridade com o resto do lab.
+
+**Credencial criada** (usuário, via UI — HA não tem API pra criar
+usuário/token de outra conta, mesma ressalva do NetBox/BookStack):
+usuário `agente-ia` na HA, Administrator **desligado**, Long-Lived
+Access Token gerado logado como esse usuário. Validado com
+`GET /api/config` → `200` (não-destrutivo). **Não testei** `/api/services`
+nem qualquer ação que pudesse acionar um dispositivo real — por
+convenção, não por limite técnico (ver achado 2).
+
+Tentei confirmar o flag `is_admin` lendo `.storage/auth` direto via
+`qm guest exec` — **bloqueado pelo classificador**
+(`[Credential Materialization]`, é o arquivo de autenticação de todos os
+usuários da HA, não só o `agente-ia`). Não insisti; confiei no toggle
+configurado na UI.
+
+**Guardado no Vaultwarden** (usuário, `[Secret-Store Writes]`): item
+login "Home Assistant Token - agente-ia" (id
+`26acfbbc-8cf3-45ca-9b89-e80921b4e31d`), `env_prefix =
+HOMEASSISTANT_AGENT`. `secrets/README.md` atualizado com a mesma
+ressalva de escopo (⚠️, mesmo estilo da entrada do Pi-hole).
+
+**Uso previsto, ainda não implementado:** `/api/states` (entidades),
+`/api/history/period` e `/api/logbook` (padrões de uso ao longo do
+tempo) dão material suficiente pra propor melhorias (automações,
+agendamentos, otimização de consumo) sem tocar em `/api/services`. Fica
+como próximo passo quando o usuário quiser exercitar o caso de uso —
+nada disso foi chamado ainda além da validação de conectividade.
+
+Detalhe completo em `context/facts/homeassistant-lab.md`.
+
+---
+
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
 
 > **Decisão e comparativo de provedores:** ver [ADR-015](./adr.md#adr-015).
