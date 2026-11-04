@@ -2798,6 +2798,54 @@ Detalhe completo em `context/facts/homeassistant-lab.md`.
 
 ---
 
+### P57: Scan de rede pra candidatos de integração com a HA — achou 2 DVRs físicos e corrigiu um erro de documentação (OPNsense ≠ `.254`) (2026-11-04)
+
+Pedido do usuário: escanear o ambiente pra detectar dispositivos que
+possam vir a ser registrados na HA, antes de qualquer alteração. `nmap`
+já disponível no WSL — sem instalar nada novo.
+
+**Scan de ping** (`nmap -sn 192.168.1.0/24`): 30 hosts ativos. A maioria
+já documentada; alguns não batiam com nada conhecido —
+`.101`/`.108`/`.112`/`.214`/`.254` — investigados com `-sV`.
+
+**Candidatos reais pra HA — dois DVRs de câmera físicos, nunca
+documentados neste repo:**
+- `192.168.1.101` — hostname interno `DVRDVS`, porta 554 (RTSP) +
+  8080 (`Private-Webs`, firmware OEM genérico tipo Night Owl/Zmodo).
+- `192.168.1.108` — porta 554 (RTSP, `H264DVR rtspd`) + 80 ("Web
+  Viewer", RSUI — OEM genérico tipo Dahua/Hikvision clone).
+
+Não tentei login nem testei credencial padrão em nenhum dos dois — só
+identificação passiva via banner/porta. São candidatos óbvios pra
+alimentar o Frigate (instalado mas isolado, ver P56) via RTSP, ou pra
+registrar direto na HA via integração "Generic Camera".
+
+**Achado que exigiu correção — `.254` não é o OPNsense.** `nmap -sV`
+em `.254` revelou SSH Dropbear + página HTML "GPON Home Gateway" — é o
+ONT/modem do próprio provedor, não a VM `opnsense-gw` (300, `pve2`) que
+eu tinha documentado ali no P54. A suposição original ("já é o gateway
+documentado da LAN, uma UI HTTPS responde ali, deve ser o OPNsense")
+era uma correlação errada. Busquei o endereço real do `opnsense-gw` no
+NetBox (não registrado) e no scan completo (nenhum dos 30 hosts tem
+assinatura de pfSense/OPNsense) — não localizado. Hipótese não
+confirmada: a VM tem `net1`/`net2` numa bridge separada (`vmbr1`), pode
+estar servindo uma rede isolada, não a `192.168.1.0/24`.
+
+**Corrigido no Homepage:** card renomeado pra "Gateway GPON (provedor)"
+(aponta pro IP real, `.254`); card "OPNsense (IP não localizado)"
+criado sem link, pra manter o item como pendência visível em vez de
+desaparecer. Validado via `GET /api/services`.
+
+**Achado à parte, não relacionado à HA:** `192.168.1.214` é o frontend
+do app `amactive` ("Estoque & Vendas", app rodando no cluster) — nunca
+catalogado no Homepage (só tínhamos amfit/realtpmsys). Não adicionado
+agora, fora do escopo desta entrada.
+
+Detalhe completo em `context/facts/homepage-dashboard.md` e
+`context/facts/homeassistant-lab.md`.
+
+---
+
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
 
 > **Decisão e comparativo de provedores:** ver [ADR-015](./adr.md#adr-015).

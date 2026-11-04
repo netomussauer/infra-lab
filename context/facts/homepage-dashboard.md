@@ -106,13 +106,27 @@ Vaultwarden). Ressalvas antes de usar:
   (`argocd account generate-token` com essa conta) antes de virar
   widget, não é um simples drop-in.
 
-**OPNsense (VM 300, `opnsense-gw`, `pve2`):** descoberto durante a
-atualização de 2026-11-04 — é o gateway/firewall da LAN em
-192.168.1.254 (o próprio IP já documentado como gateway padrão em
-[[proxmox-cluster]]/`lab-services-inventory.md`, nunca antes ligado
-explicitamente à VM que o serve). QEMU guest agent não roda nele (BSD),
-por isso o IP não foi confirmado por `qm guest cmd` como o do Home
-Assistant — confirmado só por ter uma UI HTTPS respondendo em `.254`.
+**CORREÇÃO (2026-11-04, achado durante o scan de rede pedido pelo
+usuário):** a entrada "OPNsense" apontando pra `192.168.1.254` estava
+**errada**. Um `nmap -sV` em `.254` mostrou SSH Dropbear + uma página
+HTML com título "GPON Home Gateway" — é o **ONT/modem do próprio
+provedor**, não o OPNsense. A suposição original (`.254` já documentado
+como gateway padrão da LAN ⇒ deve ser o OPNsense) estava errada: quem
+distribui DHCP/gateway pra rede é o próprio equipamento do provedor, não
+a VM `opnsense-gw` (300, `pve2`).
+
+O endereço real do `opnsense-gw` na LAN **não foi localizado** — não
+está no NetBox, não respondeu no `nmap -sn 192.168.1.0/24` (scan
+completo, 30 hosts encontrados, nenhum com assinatura de
+pfSense/OPNsense) e o QEMU guest agent não roda nele (BSD) pra
+confirmar via `qm guest cmd`. Hipótese não confirmada: a VM tem 3 NICs
+(`net0` em `vmbr0`, mesma bridge de tudo; `net1`/`net2` numa bridge
+separada `vmbr1`) — pode estar servindo só essa rede isolada, não a
+`192.168.1.0/24`. Corrigido no dashboard: card renomeado pra "Gateway
+GPON (provedor)" (aponta pro IP real, `.254`) + um segundo card
+"OPNsense (IP não localizado)" sem link, pra não perder o item de
+pendência. Investigar via console da VM no Proxmox quando for
+conveniente — não feito agora.
 
 Ver `docs/runbook.md` P54 para o processo de criação. Evolução esperada:
 adicionar widgets com API (ex. status real do Proxmox/ArgoCD via token
