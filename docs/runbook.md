@@ -2593,6 +2593,29 @@ supostos. Validado: `GET /` → `200`, `GET /api/config/custom.css` → `200`
 Arquivos vivem só no CT 105 (`/opt/homepage/config/custom.{css,js}`), não
 versionados neste repo — mesma convenção do resto da config do Homepage.
 
+**Gap encontrado — Home Assistant e OPNsense faltavam no catálogo (mesmo
+dia):** usuário notou a ausência do Home Assistant. Na investigação,
+achei um segundo gap não percebido antes: a VM `opnsense-gw` (300,
+`pve2`) também nunca tinha entrado no inventário — é o gateway/firewall
+da LAN, o próprio IP `192.168.1.254` já documentado como "gateway
+padrão" em `lab-services-inventory.md`, mas nunca ligado explicitamente
+a essa VM.
+
+IPs achados via `qm guest cmd <id> network-get-interfaces` (guest agent):
+- Home Assistant (VM 104, `haos15.2`, `virt`): `192.168.1.107:8123`,
+  confirmado com `GET /` → `200`.
+- OPNsense (VM 300, `opnsense-gw`, `pve2`): guest agent não responde
+  (`QEMU guest agent is not running` — esperado, é BSD). IP `.254`
+  confirmado indiretamente: já era o gateway documentado da LAN, e uma
+  UI HTTPS responde lá (`200`, certificado self-signed — padrão do
+  OPNsense).
+
+Adicionados em `services.yaml`: OPNsense entrou em "Infraestrutura
+Core"; Home Assistant ganhou grupo próprio "Automação Residencial" (não
+se encaixava em nenhum dos 6 existentes). `settings.yaml` ganhou a
+entrada de layout correspondente. Restart + validação via
+`GET /api/services` confirmando os 7 grupos.
+
 ---
 
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
