@@ -5,9 +5,12 @@ tags: [dashboard, homepage, frontpage]
 priority: medium
 ---
 
-Homepage (gethomepage.dev v1.12.3) rodando como LXC CT 105 no `virt`.
-Hostname `homepage`. Instalação via community-scripts (Node.js/Next.js),
-systemd service `homepage.service`.
+Homepage (gethomepage.dev **v2.7.0**, atualizado de v1.12.3 em
+2026-11-04 — ver P54) rodando como LXC CT 105 no `virt`. Hostname
+`homepage`. Instalação via community-scripts (Node.js/Next.js), systemd
+service `homepage.service`. Update: `pct exec 105 -- update` (script
+oficial `ct/homepage.sh`), preserva `/opt/homepage/config/` via
+`CLEAN_INSTALL_KEEP="config"`.
 
 - IP: 192.168.1.65 (estático).
 - URL: http://192.168.1.65:3000.

@@ -2692,6 +2692,58 @@ um reaproveitamento direto. Nenhum dos dois foi usado nesta entrada.
 
 ---
 
+### P55: Homepage atualizado v1.12.3 → v2.7.0 — update oficial, achado e corrigido um bug real no caminho (2026-11-04)
+
+Pedido do usuário: verificar se dava pra atualizar via o comando `update`
+embutido pelo script community-scripts. Levantamento antes de rodar:
+
+- Versão instalada `1.12.3`, última release upstream `v2.7.0` (salto
+  grande, sem breaking change documentado que afetasse nosso setup —
+  checado no changelog real do GitHub, não por suposição).
+- Script oficial (`ct/homepage.sh`, função `update_script`): para o
+  serviço, faz backup do `.env` e dos assets, baixa a release com
+  `CLEAN_INSTALL_KEEP="config"` (preserva `/opt/homepage/config/`),
+  reinstala, builda, reinicia.
+- 2 correções de segurança (GHSA) entre as versões — motivo real pra
+  atualizar.
+- Recursos do CT antes do update: 3,8GB RAM livre, 1,8GB disco livre
+  (69% usado).
+
+Usuário optou por rodar sem snapshot prévio. `pct exec 105 -- update`
+executado — terminou com exit 0, versão confirmada `2.7.0`, config (4
+YAMLs + `custom.css`/`custom.js`) preservada como esperado, **mas o
+serviço ficou parado** (`inactive`) depois.
+
+**Achado real — `/opt/homepage/kubeconfig/` não sobrevive ao update:**
+ao tentar iniciar manualmente, crash-loop com `Could not find a
+production build in the '.next' directory`. Rodando `pnpm build` à mão
+pra ver o erro real: `Failed to collect page data for /`. Causa: o
+`KUBECONFIG=/opt/homepage/kubeconfig/config` em `.env` apontava pra um
+arquivo que o `CLEAN_INSTALL_KEEP="config"` **não preservou** — o diretório
+fica fora de `/opt/homepage/config/` (o nome é parecido, mas não é o
+mesmo caminho), então o clean-install removeu silenciosamente. O
+cliente Kubernetes quebra a coleta de dados da página inicial ao tentar
+carregar um kubeconfig inexistente. **Corrigido**: copiei
+`~/.kube/agent-ia.yaml` de novo pro mesmo caminho (mesmo processo do
+P54), `pnpm build` passou, `systemctl start homepage` → `active`.
+**Lição pro próximo update**: qualquer arquivo fora de
+`/opt/homepage/config/` que a gente adicionar manualmente (como esse
+kubeconfig) precisa ser restaurado manualmente depois de todo update —
+não é coberto pelo backup automático do script.
+
+**Validado pós-fix**: `GET /` → `200`; `custom.css`/`custom.js` → `200`
+(tamanhos idênticos a antes); os 4 widgets ao vivo do P54 (kubernetes,
+proxmox virt/pve2, netbox) → `200` com dados reais, sem precisar
+reconfigurar nada além do kubeconfig.
+
+**Achado à parte, sem ação ainda:** disco do CT 105 subiu de 69% pra
+**90% de uso (600MB livres)** depois da build. Não é bloqueante hoje,
+mas o próximo update (ou um crescimento normal de uso) pode ficar sem
+espaço — considerar aumentar o rootfs do CT antes do próximo update,
+mesmo ajuste já feito pro OmniRoute na P45 quando ficou apertado.
+
+---
+
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
 
 > **Decisão e comparativo de provedores:** ver [ADR-015](./adr.md#adr-015).
