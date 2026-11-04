@@ -2855,6 +2855,18 @@ da LAN (`.150`); como fica numa sub-rede sem rota a partir de onde o
 Homepage/WSL vivem, o link pode não abrir de toda máquina que acessar o
 dashboard — descrição do card deixa isso explícito.
 
+**Atualização do usuário, mesmo dia:** os 2 DVRs achados no scan
+(`192.168.1.101`/`DVRDVS`, `192.168.1.108`/"Web Viewer") **já estão
+configurados no Frigate** — consumidos via RTSP direto, sem passar pela
+HA. Tentei confirmar lendo `config.yaml` do add-on
+(`qm guest exec 104`, grep por nome de câmera/IP) — **bloqueado pelo
+classificador** (arquivo de config do Frigate pode conter credencial
+RTSP embutida das câmeras). Não insisti, já que o usuário confirmou
+direto; aceitei a informação sem verificação própria. Continua valendo
+o achado da P56: isso é só o Frigate operando sozinho, nenhuma entidade
+`camera.*`/`binary_sensor.*_person` existe na HA ainda (faltaria a
+integração Frigate+MQTT dentro da própria HA pra isso aparecer lá).
+
 ---
 
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)

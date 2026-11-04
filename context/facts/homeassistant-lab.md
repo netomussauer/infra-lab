@@ -16,16 +16,20 @@ Supervisor roda os containers: `homeassistant` (core), `hassio_supervisor`,
 `hassio_cli`, `hassio_dns`, `hassio_audio`, `hassio_multicast`,
 `hassio_observer`, e o add-on `app_ccab4aaf_frigate-fa` (**Frigate NVR**).
 
-**Frigate — instalado mas não integrado (achado 2026-11-04):** o
-add-on está rodando (container ativo), mas `core.config_entries` da HA
-não tem nenhum domínio `frigate` nem `mqtt` configurado — ou seja,
-Frigate funciona isolado (sua própria gravação/detecção), sem criar
-nenhuma entidade (`camera.*`, `binary_sensor.*_person`) dentro da HA.
+**Frigate — tem câmeras configuradas, mas ainda não integrado à HA
+(atualizado 2026-11-04):** o add-on está rodando (container ativo) e
+**já consome os 2 DVRs achados no scan de rede da P57**
+(`192.168.1.101`/`DVRDVS` e `192.168.1.108`/"Web Viewer" — confirmado
+pelo usuário). Isso é só o Frigate fazendo seu próprio trabalho de
+NVR/detecção direto das câmeras via RTSP — `core.config_entries` da HA
+continua sem nenhum domínio `frigate`/`mqtt`, ou seja, **nenhuma
+entidade** (`camera.*`, `binary_sensor.*_person`) existe dentro da HA
+ainda. As duas coisas são independentes: Frigate grava/detecta sozinho;
+pra aparecer em qualquer lugar da HA (automações, Homepage via widget
+HA) precisaria da integração Frigate + MQTT dentro da própria HA — não
+feito, tratado como fora de escopo por ora (decisão do usuário).
 Porta web do Frigate (5000) não é publicada no host (só 8555/WebRTC) —
-só acessível via Ingress da própria HA, autenticado. Pra aparecer em
-qualquer integração (Homepage, automações da HA), precisaria primeiro
-configurar a integração Frigate + MQTT dentro da própria HA — não feito,
-tratado como fora de escopo por ora (decisão do usuário).
+só acessível via Ingress da própria HA, autenticado.
 
 **Credencial do `agente-ia` (2026-11-04):** usuário dedicado `agente-ia`
 criado na HA (Administrator **desligado**), Long-Lived Access Token
