@@ -2513,17 +2513,15 @@ picker TTY interativo (sem flags `--provider`/`--model`) — não há como
 scriptar via `pct exec` sem simular terminal. Deixado de lado; o alias
 `free` cobre o caso de uso manual por enquanto.
 
-**Pendente — outros consumidores da chave do OmniRoute ainda não
-atualizados** (a chave antiga `env.omniroute.enc.yaml`/SOPS continua sendo
-a fonte pro `context/omniroute-upload.sh`; não migrado pro Vaultwarden
-ainda, ver P40):
-- `secrets/env.omniroute.enc.yaml` (SOPS) — usado por
-  `context/omniroute-upload.sh`.
-- `~/.continue/config.yaml` do usuário (Continue.dev, fora do repo).
-- Conexão OpenAI-compat do Open-WebUI (Admin UI).
-
-Todos precisam do valor novo da chave regenerada; nenhum foi tocado nesta
-entrada (fora do escopo — o pedido era só conectar o Hermes).
+**Outros consumidores da chave do OmniRoute — status:**
+- `secrets/env.omniroute.enc.yaml` (SOPS) — **atualizado** (usuário rodou
+  `sops set`, `[Credential Materialization]`; commit separado). Fecha
+  `context/omniroute-upload.sh` via `scripts/secrets-refresh.sh`.
+- `~/.continue/config.yaml` do usuário (Continue.dev, fora do repo) —
+  **deixado por ora**, decisão do usuário. Continue.dev volta a quebrar
+  (chave antiga) até ser atualizado manualmente.
+- Conexão OpenAI-compat do Open-WebUI (Admin UI) — **deixado por ora**,
+  mesma decisão. Idem.
 
 ---
 
