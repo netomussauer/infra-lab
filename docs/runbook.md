@@ -2558,6 +2558,21 @@ Detalhe completo em `context/facts/homepage-dashboard.md`.
 reais via API (status do Proxmox/ArgoCD/etc.) — exigiria credenciais
 read-only, fora do escopo da v1.
 
+**Correção pós-deploy — "Host validation failed" no navegador (mesmo
+dia):** minha validação inicial usou `curl http://127.0.0.1:3000` de
+dentro do próprio CT (Host: `localhost:3000`, já na allowlist) — passou
+com `200` e sem erro. O acesso real do usuário via navegador manda
+`Host: 192.168.1.65:3000`, que o Next.js 16 (feature de host validation)
+rejeitava. Causa: `/opt/homepage/.env` já tinha
+`HOMEPAGE_ALLOWED_HOSTS=localhost:3000,192.168.1.108:3000` — IP `.108`
+desatualizado, sobra de alguma configuração anterior ao CT estar fixado
+em `.65`. **Corrigido**: `HOMEPAGE_ALLOWED_HOSTS=localhost:3000,
+192.168.1.65:3000`, `systemctl restart homepage`. Validado com
+`curl -H "Host: 192.168.1.65:3000"` → `200` (reproduz exatamente o que o
+navegador manda, não só `127.0.0.1`). **Lição**: validar serviços HTTP
+sensíveis a `Host` header pela URL real de acesso, não só por
+`127.0.0.1`/`localhost` de dentro do host.
+
 ---
 
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
