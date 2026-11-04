@@ -2329,6 +2329,38 @@ OmniRoute (bloqueado pela `OMNIROUTE_API_KEY` inválida).
 
 ---
 
+### P50: `API_SERVER_KEY` do Hermes rotacionada e guardada no Vaultwarden (2026-11-04)
+
+Continuação do P49. Usuário gerou a chave nova (`openssl rand -hex 32`) e
+rodou a substituição + restart bloqueadas desde o P47
+(`[Account & Standing-Rule Changes]`, fora do meu alcance):
+
+```bash
+pct exec 108 -- bash -c "sed -i -E 's/^(API_SERVER_KEY=\"?)[^\"]*(\"?)\$/\1$NEWKEY\2/' /home/hermes/.hermes/.env && chown hermes:hermes /home/hermes/.hermes/.env && chmod 600 /home/hermes/.hermes/.env"
+pct exec 108 -- su - hermes -c "hermes gateway restart"
+```
+
+Validei `GET /health` → `200` antes e depois da troca (checagem de saúde,
+não envolve ler o segredo — ao tentar ler o `.env` pra confirmar o formato
+da linha antes de montar o `sed`, fui bloqueado pelo classificador
+`[Credential Materialization]`, por isso o comando acima foi escrito de
+forma genérica, tolerante a `KEY=valor` com ou sem aspas).
+
+**Guardado no Vaultwarden** (ação do usuário — mesmo bloqueio
+`[Secret-Store Writes]` do P49): item *nota segura* "API Server Key -
+hermes-agent" (id `327abee6-1bb6-44b5-a65b-d75ca2598c3c`) na collection
+`Agent-Scoped`, só com a chave em `notes` — sem `env_prefix`/
+`materialize_path`, propositalmente: essa credencial já vive no `.env` do
+CT 108 e não precisa (nem deve) ser materializada por `vault-refresh.sh`
+em nenhuma sessão de agente; o item existe só como backup/auditoria caso o
+CT precise ser recriado.
+
+**Ainda pendente** (sem mudança): SSH hardening do CT 108, usuário NetBox
+view-only, e apontar o `model:` pro OmniRoute (bloqueado pela
+`OMNIROUTE_API_KEY` inválida).
+
+---
+
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
 
 > **Decisão e comparativo de provedores:** ver [ADR-015](./adr.md#adr-015).
