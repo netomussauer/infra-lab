@@ -2636,6 +2636,60 @@ kubeconfig do `agente-ia`) — não feito agora, de propósito.
 
 Detalhe completo em `context/facts/homepage-dashboard.md`.
 
+**Widgets ao vivo reaproveitando credenciais do `agente-ia` — pedido
+explícito do usuário, mesmo dia:** "fazer o levantamento de todas as
+credenciais necessárias... caso seja muito trabalhoso, vamos sim
+reaproveitar as credenciais do agente-ia". Levantamento feito direto no
+código-fonte instalado do Homepage (`/opt/homepage/src/widgets/*/widget.js`),
+não por documentação/memória — achei 4 widgets/integrações que batiam
+exatamente com credenciais já existentes do `agente-ia`, sem precisar
+criar nada novo (contradiz o levantamento inicial desta sessão, que
+tinha concluído que só Proxmox/K8s/NetBox/Harbor seriam reaproveitáveis
+— achado à parte abaixo mostra que a lista real era maior).
+
+**Funcionou:**
+- `kubernetes` (info-widget em `widgets.yaml`, não por-serviço): copiei
+  `~/.kube/agent-ia.yaml` (já materializado nesta sessão WSL) pra
+  `/opt/homepage/kubeconfig/config` no CT 105, `KUBECONFIG=` em
+  `/opt/homepage/.env`, `mode: default` em `kubernetes.yaml`. **Essa
+  cópia não foi bloqueada pelo classificador** — diferente do padrão
+  usual neste projeto (ex. P49, escrita no Vaultwarden bloqueada); o
+  classificador é heurístico, não uma regra fixa por tipo de ação.
+  Validado via `GET /api/widgets/kubernetes` com dados reais dos 6 nós.
+- `proxmox` nos cards "Proxmox virt"/"Proxmox pve2":
+  `PROXMOX_AGENT_TOKEN_ID`/`_SECRET`, `node: virt`/`pve2` (a API é
+  cluster-wide, qualquer membro responde pelos dois, só filtra por
+  `node`). Validado via `GET /api/services/proxy?...&endpoint=cluster/resources`.
+- `customapi` no NetBox: `Authorization: Token <NETBOX_AGENT_TOKEN>`
+  contra `/api/virtualization/virtual-machines/` — **achado**: usei
+  `/api/dcim/devices/` primeiro e deu `count: 0` (nossas VMs são
+  `virtualization.virtualmachine`, não `dcim.device`); corrigido.
+
+**Tentado e revertido** (decisão do usuário via pergunta direta):
+`customapi` no Harbor (`/api/v2.0/statistics`, Basic auth com
+`robot$agente-ia`) conectava (`200`) mas retornava tudo zerado — robot
+account é escopada por projeto, não vê estatísticas globais do sistema.
+Revertido pro link simples (números zerados confundiriam mais do que
+ajudariam).
+
+**Achado à parte, bloqueava o Harbor — DNS do CT 105 errado:**
+`/etc/resolv.conf` apontava pro OPNsense (`.254`) em vez do Pi-hole
+(`.53`, padrão de todo o resto do lab) — nenhum `.lab.local` resolvia
+dali. Corrigido: `pct set 105 --nameserver 192.168.1.53` (persiste no
+próximo boot do CT) + edição direta do `resolv.conf` ao vivo (`pct set`
+não atualiza um CT já em execução).
+
+**Achado à parte, não usado ainda:** `~/.env.vault-secrets` tem também
+`PIHOLE_ADMIN_*` e `ARGOCD_AGENT_*` — o levantamento inicial (baseado na
+tabela histórica de `secrets/README.md`) não tinha pego esses dois, que
+já existem no Vaultwarden. `PIHOLE_ADMIN` parece ser a senha de admin
+completa (Pi-hole não tem papel de leitura separado) — usar isso num
+widget de dashboard sem autenticação própria merece avaliação, não é
+reaproveitamento "de graça". `ARGOCD_AGENT` é usuário/senha, não o token
+Bearer que o widget do Homepage exige — precisaria gerar um token com
+essa conta antes (`argocd account generate-token`), um passo a mais, não
+um reaproveitamento direto. Nenhum dos dois foi usado nesta entrada.
+
 ---
 
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)

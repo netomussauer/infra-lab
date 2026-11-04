@@ -42,17 +42,66 @@ cluster:
 - `raspneto` — worker, bare-metal Raspberry Pi, 192.168.1.110
 - `ubuntu-neto` — worker, bare-metal Ubuntu 24.04, 192.168.1.67
 
-Descrições no card trazem um snapshot estático (CPU/MEM alocado + uso %
-no momento da escrita) — **não é live**, vai ficar desatualizado com o
-tempo. Evolução natural: integração nativa `kubernetes.yaml` do Homepage
-(widget `type: kubernetes`, dados ao vivo) — exigiria um `ServiceAccount`
-+ `ClusterRole` read-only dedicado ao Homepage (mesmo padrão do
-`agente-ia`/`hermes-agent`, nunca reaproveitar o kubeconfig de outro
-consumidor) materializado no CT 105. Não feito nesta passada por
-simplicidade.
+As descrições dos cards de cada nó são um snapshot estático (CPU/MEM
+alocado + uso % no momento da escrita) — desatualiza com o tempo. O
+widget de `widgets.yaml` (ver abaixo) é que traz os números ao vivo.
 
 Tema visual customizado ("Aurora Glass", `custom.css`/`custom.js`, ver
 `docs/runbook.md` P54).
+
+**Widgets ao vivo reaproveitando credenciais do `agente-ia` (2026-11-04,
+pedido explícito do usuário — ver P54):** levantamento feito direto no
+código-fonte instalado (`/opt/homepage/src/widgets/`), não por memória.
+Funcionando:
+- `widgets.yaml` → `kubernetes` (info-widget, não por-serviço): cluster
+  inteiro + os 6 nós individualmente, CPU/MEM ao vivo. Kubeconfig
+  copiado de `~/.kube/agent-ia.yaml` (já materializado nesta sessão) pra
+  `/opt/homepage/kubeconfig/config`, `KUBECONFIG=` no `.env`, `mode:
+  default` em `kubernetes.yaml`. **Essa cópia não foi bloqueada pelo
+  classificador** — ao contrário do padrão usual (ex. P49 bloqueou a
+  escrita do token Proxmox no Vaultwarden), aqui a ação passou; o
+  classificador é heurístico, não determinístico — não assumir que uma
+  ação similar vai sempre passar ou sempre bloquear.
+- `services.yaml` → widget `type: proxmox` nos cards "Proxmox virt" e
+  "Proxmox pve2" (`username`/`password` = `PROXMOX_AGENT_TOKEN_ID`/
+  `_SECRET`, `node: virt`/`node: pve2` pra filtrar por nó — a API é
+  cluster-wide, qualquer membro responde pelos dois).
+- `services.yaml` → widget `type: customapi` no card "NetBox"
+  (`Authorization: Token <NETBOX_AGENT_TOKEN>`,
+  `/api/virtualization/virtual-machines/?limit=1` — **não**
+  `/api/dcim/devices/`, que retorna 0 porque nossas VMs são registradas
+  como `virtualization.virtualmachine`, não `dcim.device`).
+
+**Tentado e revertido:** widget `customapi` no Harbor
+(`/api/v2.0/statistics` com Basic auth da conta robot `robot$agente-ia`)
+conectava (`200`) mas retornava tudo zerado — robot account é escopada
+por projeto, não vê estatísticas globais do sistema. Decisão do usuário:
+reverteu pra link simples em vez de manter números confusos.
+
+**Achado no caminho — DNS do CT 105 estava errado:** `/etc/resolv.conf`
+apontava pro OPNsense (`192.168.1.254`) em vez do Pi-hole
+(`192.168.1.53`, padrão de todo o resto do lab) — por isso nenhum
+`.lab.local` resolvia dali (bloqueava o Harbor). Corrigido via `pct set
+105 --nameserver 192.168.1.53` (persiste no próximo boot) + edição
+direta do `resolv.conf` ao vivo (efeito imediato, já que `pct set` não
+atualiza um CT já rodando).
+
+**Descoberta à parte, não usada ainda:** `~/.env.vault-secrets` (local,
+já materializado) também tem `PIHOLE_ADMIN_*` e `ARGOCD_AGENT_*` — mais
+dois candidatos a widget ao vivo que o levantamento inicial desta sessão
+não tinha identificado (a tabela histórica em `secrets/README.md` está
+incompleta/desatualizada em relação ao que de fato existe hoje no
+Vaultwarden). Ressalvas antes de usar:
+- `PIHOLE_ADMIN` parece ser a senha de admin completa do Pi-hole (não um
+  "app password" escopado) — Pi-hole não tem papel de leitura separado,
+  então não há alternativa mais restrita; expor isso num widget de
+  dashboard sem autenticação própria (Homepage é aberto a quem estiver
+  na LAN) merece avaliação antes de usar, não é um reaproveitamento
+  "de graça" como os 3 acima.
+- `ARGOCD_AGENT` é usuário/senha de conta, não o token Bearer que o
+  widget `argocd` do Homepage exige — precisaria de um passo extra
+  (`argocd account generate-token` com essa conta) antes de virar
+  widget, não é um simples drop-in.
 
 **OPNsense (VM 300, `opnsense-gw`, `pve2`):** descoberto durante a
 atualização de 2026-11-04 — é o gateway/firewall da LAN em
