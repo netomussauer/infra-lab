@@ -2361,6 +2361,38 @@ view-only, e apontar o `model:` pro OmniRoute (bloqueado pela
 
 ---
 
+### P51: SSH hardening do CT 108 — autenticação por senha desabilitada (2026-11-04)
+
+Continuação do P50. Antes de desabilitar, verifiquei que nenhum usuário
+(`root` ou `hermes`) tinha `authorized_keys` configurado no CT — ou seja,
+desabilitar `PasswordAuthentication` tornaria o SSH completamente
+inacessível (nem por senha, nem por chave), restando só `pct exec`/console
+via `virt`. Levei essa decisão ao usuário em vez de assumir; optou por
+desabilitar direto, sem instalar chave — acesso ao CT passa a ser só via
+Proxmox (`pct exec 108`/console), nunca mais SSH direto. Coerente com a
+decisão já tomada no P47 de não dar SSH ao Hermes nos nós do cluster.
+
+Usuário rodou (bloqueado desde o P47, `[Account & Standing-Rule
+Changes]`):
+
+```bash
+pct exec 108 -- bash -c "sed -i -E 's/^#?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config && systemctl restart sshd"
+```
+
+Validei por fora: `grep ^PasswordAuthentication /etc/ssh/sshd_config` →
+`no`; tentativa de SSH forçando só autenticação por senha
+(`-o PreferredAuthentications=password -o PubkeyAuthentication=no`) contra
+`192.168.1.74` retornou `Permission denied (publickey)` imediato, sem
+nenhum prompt de senha — confirma que a mudança está em vigor, não só
+escrita no arquivo.
+
+**Pendente, sem mudança:** usuário NetBox `hermes-agent` view-only (só via
+UI), e apontar o `model:` do Hermes pro OmniRoute (bloqueado pela
+`OMNIROUTE_API_KEY` inválida). Com isso, dos itens de hardening levantados
+no P47, só esses dois restam.
+
+---
+
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
 
 > **Decisão e comparativo de provedores:** ver [ADR-015](./adr.md#adr-015).
