@@ -2616,6 +2616,26 @@ se encaixava em nenhum dos 6 existentes). `settings.yaml` ganhou a
 entrada de layout correspondente. Restart + validação via
 `GET /api/services` confirmando os 7 grupos.
 
+**Grupo "Cluster K3s (lab-k8s-01)" — pedido do usuário, mesmo dia:**
+"criar uma sessão de ambiente k3s e trazer informações sobre as
+instâncias pertencentes a ele". Dados reais via `kubectl get nodes
+-o wide` + `kubectl top nodes` com o kubeconfig read-only do
+`agente-ia` já existente (sem credencial nova). **Achado**: o cluster
+tem 6 nós, não 4 — além dos VMs Proxmox já documentados (`k3s-server`
+200/`virt`, `k3s-worker-cicd` 201/`virt`, `ci-runner` 202/`virt`,
+`k3s-worker-pve2` 203/`pve2`), existem dois workers bare-metal nunca
+catalogados no Homepage: `raspneto` (Raspberry Pi, 192.168.1.110) e
+`ubuntu-neto` (Ubuntu 24.04, 192.168.1.67 — o mesmo host do teste de
+cabo físico no início desta sessão). Entradas apontam pro Proxmox
+correspondente (nós VM) ou pro Grafana (nós bare-metal, sem Proxmox).
+Descrição de cada card traz um snapshot estático de CPU/MEM alocado +
+uso % — **não é live**, vai desatualizar. Evolução natural: widget
+nativo `kubernetes.yaml` do Homepage (dados ao vivo), exigiria
+ServiceAccount+ClusterRole dedicado pro Homepage (nunca reaproveitar o
+kubeconfig do `agente-ia`) — não feito agora, de propósito.
+
+Detalhe completo em `context/facts/homepage-dashboard.md`.
+
 ---
 
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
