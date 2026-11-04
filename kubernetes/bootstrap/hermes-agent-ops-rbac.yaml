@@ -1,0 +1,139 @@
+# bootstrap/hermes-agent-ops-rbac.yaml
+#
+# Primeiro incremento de autonomia do Hermes Agent (CT 108) além do
+# read-only de hermes-agent-rbac.yaml — ver docs/runbook.md P47 e a
+# discussão sobre "mais autonomia" na sessão de 2026-11-04.
+#
+# Escopo deliberadamente estreito: só `get`/`patch` em Deployments, só nos
+# namespaces de aplicação do lab (não infraestrutura/control-plane), o
+# suficiente para `kubectl rollout restart deployment/<nome>` (que funciona
+# via patch da annotation `kubectl.kubernetes.io/restartedAt` no pod
+# template) — SEM delete, SEM exec, SEM create, SEM StatefulSets (bancos não
+# devem ser reiniciados por um agente autônomo sem supervisão), SEM acesso a
+# kube-system/cicd/tekton-pipelines/monitoring/network-services.
+#
+# Usa Role+RoleBinding por namespace (allow-list explícito), não um
+# ClusterRole ligado ao cluster inteiro — assim o escopo fica restrito aos
+# namespaces listados abaixo, não "tudo exceto X".
+#
+# Para ampliar: duplicar o bloco Role+RoleBinding para outro namespace.
+# Para revogar: remover o bloco do namespace e reaplicar (ou kubectl delete
+# role/rolebinding hermes-agent-restart -n <namespace>).
+#
+# Aplicar: kubectl apply -f kubernetes/bootstrap/hermes-agent-ops-rbac.yaml
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: hermes-agent-restart
+  namespace: amfit
+  labels:
+    app.kubernetes.io/name: hermes-agent
+    app.kubernetes.io/component: automation-identity-ops
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hermes-agent-restart
+  namespace: amfit
+  labels:
+    app.kubernetes.io/name: hermes-agent
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: hermes-agent-restart
+subjects:
+  - kind: ServiceAccount
+    name: hermes-agent
+    namespace: kube-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: hermes-agent-restart
+  namespace: amactive
+  labels:
+    app.kubernetes.io/name: hermes-agent
+    app.kubernetes.io/component: automation-identity-ops
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hermes-agent-restart
+  namespace: amactive
+  labels:
+    app.kubernetes.io/name: hermes-agent
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: hermes-agent-restart
+subjects:
+  - kind: ServiceAccount
+    name: hermes-agent
+    namespace: kube-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: hermes-agent-restart
+  namespace: realtpmsys
+  labels:
+    app.kubernetes.io/name: hermes-agent
+    app.kubernetes.io/component: automation-identity-ops
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hermes-agent-restart
+  namespace: realtpmsys
+  labels:
+    app.kubernetes.io/name: hermes-agent
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: hermes-agent-restart
+subjects:
+  - kind: ServiceAccount
+    name: hermes-agent
+    namespace: kube-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: hermes-agent-restart
+  namespace: default
+  labels:
+    app.kubernetes.io/name: hermes-agent
+    app.kubernetes.io/component: automation-identity-ops
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hermes-agent-restart
+  namespace: default
+  labels:
+    app.kubernetes.io/name: hermes-agent
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: hermes-agent-restart
+subjects:
+  - kind: ServiceAccount
+    name: hermes-agent
+    namespace: kube-system
