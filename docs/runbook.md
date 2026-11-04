@@ -2393,6 +2393,48 @@ no P47, só esses dois restam.
 
 ---
 
+### P52: Usuário NetBox `hermes-agent` view-only criado; identidade de agente do Hermes fecha o conjunto do P47 (2026-11-04)
+
+Continuação do P51. Sem rota de API confiável pra criar usuário +
+permissão + token pra outro usuário sem mascarar o valor (mesma ressalva
+documentada pro `agente-ia`), esse item ficou só na UI do NetBox
+(`https://192.168.1.72`), feito pelo usuário:
+
+- Usuário `hermes-agent` — `is_staff=False`, `is_superuser=False`.
+- Permissão view-only nos mesmos object types do `agente-ia`: `dcim`,
+  `ipam`, `virtualization`, `tenancy`, `extras` — só ação `view`.
+- Token com `key` definida manualmente (a API mascararia o valor se
+  deixasse automático), `write_enabled=False`, expira em 90 dias
+  (~2027-02-02).
+
+Validei por fora: `GET /api/dcim/devices/` com o token → `200`; `PATCH
+/api/ipam/ip-addresses/1/` com o mesmo token → `403` (confirma que a
+permissão view-only + `write_enabled=False` está em vigor de fato, não só
+configurada).
+
+**Guardado no Vaultwarden** (ação do usuário, `[Secret-Store Writes]`):
+item *login* "NetBox Token - hermes-agent" (id
+`4b3c5da6-de97-4678-b642-114e45df1bf6`) na collection `Agent-Scoped`,
+`username` = `hermes-agent`, `password` = o token, campo `env_prefix =
+NETBOX_HERMES_AGENT`.
+
+**Fecha o conjunto de identidades do Hermes Agent decidido no P47** —
+status final:
+
+| Credencial | Escopo | Vaultwarden |
+|---|---|---|
+| Kubeconfig (`ServiceAccount hermes-agent`) | leitura ampla no cluster + `patch`/`get` em Deployments só em `amfit`/`amactive`/`realtpmsys`/`default` | nota segura, `materialize_path` |
+| Token Proxmox `hermes-agent@pve` | `PVEAuditor` (user + token ACL) | login, `env_prefix=PROXMOX_HERMES_AGENT` |
+| Token NetBox `hermes-agent` | view-only (`dcim`/`ipam`/`virtualization`/`tenancy`/`extras`), `write_enabled=False` | login, `env_prefix=NETBOX_HERMES_AGENT` |
+| `API_SERVER_KEY` (dashboard/API do próprio Hermes) | rotacionada do valor antigo (desconhecido) | nota segura, backup only |
+| SSH do CT 108 | autenticação por senha desabilitada, sem chave — acesso só via `pct exec`/console | n/a |
+
+**Pendente, sem mudança:** apontar o `model:` do Hermes pro OmniRoute
+(bloqueado pela `OMNIROUTE_API_KEY` inválida — depende do usuário
+regenerá-la). Fora isso, o hardening levantado no P47 está completo.
+
+---
+
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
 
 > **Decisão e comparativo de provedores:** ver [ADR-015](./adr.md#adr-015).
