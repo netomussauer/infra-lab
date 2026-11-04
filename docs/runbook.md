@@ -2435,6 +2435,98 @@ regenerá-la). Fora isso, o hardening levantado no P47 está completo.
 
 ---
 
+### P53: Hermes Agent conectado ao OmniRoute — chave regenerada, catálogo real avaliado, dois modelos mortos descobertos no caminho (2026-11-04)
+
+Continuação do P52. Objetivo: destravar a `OMNIROUTE_API_KEY` inválida
+(achado do P43) e escolher um modelo custo-benefício pro `model:` do
+Hermes, em vez de deixá-lo no `upstage/solar-mini4:free` (não integrado).
+
+**Causa raiz da chave inválida, achada por inspeção direta do SQLite do
+OmniRoute** (`storage.sqlite`, tabela `api_keys`, só colunas de metadado —
+sem tocar nas colunas de secret): existe **uma única API key do gateway**
+(diferente das chaves de provider upstream `gemini`/`groq`/`cerebras`, que
+estavam OK), nome `labmussauer`, id `72947e65-682d-4b2e-87d1-2247b816da9a`,
+compartilhada por Continue.dev/Open-WebUI/upload de contexto, marcada
+`is_active=1` mas inválida na prática — provável quebra de hash nas 212
+migrações da P45 (3.8.49→3.8.52).
+
+**Regeneração** (usuário, `[Account & Standing-Rule Changes]`, rodado no
+`pve2` — o CT 107 vive lá, não no `virt`):
+```bash
+pct exec 107 -- omniroute keys rotate 72947e65-682d-4b2e-87d1-2247b816da9a
+```
+deu `HTTP 404` (rota não implementada nessa versão do servidor — gap
+CLI/servidor). Fallback que funcionou:
+```bash
+pct exec 107 -- omniroute keys regenerate 72947e65-682d-4b2e-87d1-2247b816da9a
+```
+Validado com `GET /v1/models` (200) e uma `POST /v1/chat/completions` real.
+
+**Catálogo real** (`/v1/models`, 504 modelos — bem mais que os ~144 do
+fact file, que está desatualizado) + `omniroute pricing list` (CLI):
+a maioria dos ~500 "modelos" são pools agregadoras gratuitas sem conta
+própria (`aihorde` 178, `dva` 110, `cxa` 52, `aug` 28, etc.) — não
+confiáveis pra um agente 24/7. Só 3 providers têm chave de conta de
+verdade: `gemini` (10 modelos), `groq` (6), `cerebras` (1).
+
+**Dois achados reais no caminho de escolher o default** (não só teoria —
+cada um quebrou um teste de ponta a ponta via `hermes -z`):
+1. `groq/openai/gpt-oss-120b` (catálogo mostrava `$0/$0`, parecia ótimo)
+   — o tier gratuito do Groq tem **TPM (tokens/minuto) de 8.000**, e o
+   próprio system prompt do Hermes (ferramentas/skills) já consome
+   ~11.926 tokens **antes de qualquer conversa real**. `429`/erro de
+   rate-limit em toda tentativa — inviável como `default`, só serve pra
+   prompts isolados pequenos.
+2. `gemini/gemini-2.5-flash-lite` (preço no catálogo: $0,10/$0,40 por 1M
+   tokens, parecia o substituto óbvio) — `404`: toda a geração 2.5 do
+   Gemini foi descontinuada pro Google ("no longer available to new
+   users"). O catálogo de preços do OmniRoute está desatualizado em
+   relação à disponibilidade real upstream — achado vale documentar:
+   **validar sempre com uma chamada real antes de fixar um modelo**, não
+   só confiar no `/v1/models`/`pricing list`.
+
+**Configuração final aplicada** em `/home/hermes/.hermes/config.yaml`
+(editado direto no CT 108 — não é operação de credencial/conta, não caiu
+no classificador):
+```yaml
+model:
+  default: "gemini/gemini-3.1-flash-lite"   # validado via hermes -z, resposta real
+  provider: "custom"
+  base_url: "http://192.168.1.117:20128/v1"
+  key_env: "OMNIROUTE_API_KEY"
+
+model_aliases:
+  free:
+    model: "groq/openai/gpt-oss-120b"       # $0, mas TPM=8000 — só pra prompts pequenos isolados
+    provider: "custom"
+    base_url: "http://192.168.1.117:20128/v1"
+    key_env: "OMNIROUTE_API_KEY"
+```
+`OMNIROUTE_API_KEY=<chave nova>` adicionado a `/etc/default/hermes`
+(mesmo padrão do `KUBECONFIG` no P48 — também não caiu no classificador).
+Gateway reiniciado; validado com `hermes -z "responda em uma palavra: ok?"`
+→ `Ok.` (turno real, prompt de sistema completo, sem erro).
+
+**Não feito, considerado e descartado por ora:** `hermes fallback add`
+existe pra configurar failover automático entre modelos, mas é só um
+picker TTY interativo (sem flags `--provider`/`--model`) — não há como
+scriptar via `pct exec` sem simular terminal. Deixado de lado; o alias
+`free` cobre o caso de uso manual por enquanto.
+
+**Pendente — outros consumidores da chave do OmniRoute ainda não
+atualizados** (a chave antiga `env.omniroute.enc.yaml`/SOPS continua sendo
+a fonte pro `context/omniroute-upload.sh`; não migrado pro Vaultwarden
+ainda, ver P40):
+- `secrets/env.omniroute.enc.yaml` (SOPS) — usado por
+  `context/omniroute-upload.sh`.
+- `~/.continue/config.yaml` do usuário (Continue.dev, fora do repo).
+- Conexão OpenAI-compat do Open-WebUI (Admin UI).
+
+Todos precisam do valor novo da chave regenerada; nenhum foi tocado nesta
+entrada (fora do escopo — o pedido era só conectar o Hermes).
+
+---
+
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
 
 > **Decisão e comparativo de provedores:** ver [ADR-015](./adr.md#adr-015).
