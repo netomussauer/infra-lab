@@ -2287,6 +2287,48 @@ OmniRoute (bloqueado pela `OMNIROUTE_API_KEY` inválida).
 
 ---
 
+### P49: Token Proxmox `hermes-agent@pve` (PVEAuditor) criado e guardado no Vaultwarden (2026-11-04)
+
+Continuação do P48. Usuário rodou os comandos de criação do usuário/token
+Proxmox bloqueados desde o P47 (`[Permission Grant]`, fora do meu alcance):
+
+```bash
+EXPIRE=$(date -d "+90 days" +%s)
+pveum user add hermes-agent@pve --comment "Agente Hermes (CT 108) - copiloto de operacao do lab, somente leitura, criado 2026-11-04"
+pveum acl modify / --users hermes-agent@pve --roles PVEAuditor
+pveum user token add hermes-agent@pve hermes-token-20261104 --expire $EXPIRE --output-format json
+pveum acl modify / --tokens "hermes-agent@pve!hermes-token-20261104" --roles PVEAuditor
+```
+
+**Achado — expansão de histórico do bash no `!` do token ID:** o 4º comando
+(ACL do token) falhou na primeira tentativa com `-bash: !hermes: event not
+found`. Mesma causa-raiz documentada na P33 para o `agente-ia` (token com
+`privsep: 1` não herda a role do usuário, precisa de ACL própria), mas aqui
+o bloqueio foi puramente de shell: histórico de bash (`histexpand`) expande
+`!` mesmo dentro de aspas duplas numa sessão interativa. Corrigido com
+`set +H` antes do comando (alternativa: escapar como `\!`). Confirmado via
+`pveum acl list | grep hermes` que a ACL ficou aplicada nos dois lados
+(`user` e `token`, ambos `PVEAuditor`, `propagate 1`) e via chamada direta
+à API (`GET /api2/json/nodes/virt/status` com o header
+`Authorization: PVEAPIToken=...` do token novo) retornando `200`.
+
+**Guardado no Vaultwarden** (ação do usuário — criação de item na collection
+`Agent-Scoped` também é bloqueada pelo classificador, `[Secret-Store
+Writes]`, mesmo sendo credencial recém-gerada): item login "Proxmox Token -
+hermes-agent" (id `8a594545-3816-4343-9e36-c4fb6ed14c1c`), `username` =
+`hermes-agent@pve!hermes-token-20261104`, `password` = o secret do token,
+campo `env_prefix = PROXMOX_HERMES_AGENT` (mesmo padrão do
+`PROXMOX_AGENT` do `agente-ia` — `vault-refresh.sh` exporta
+`PROXMOX_HERMES_AGENT_USERNAME`/`_PASSWORD` sem alteração no script).
+Expira em 90 dias (~2027-02-02), mesma cadência do kubeconfig — rotacionar
+os dois juntos.
+
+**Ainda pendente** (sem mudança): rotação da `API_SERVER_KEY` do Hermes,
+SSH hardening do CT 108, usuário NetBox view-only, e apontar o `model:` pro
+OmniRoute (bloqueado pela `OMNIROUTE_API_KEY` inválida).
+
+---
+
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
 
 > **Decisão e comparativo de provedores:** ver [ADR-015](./adr.md#adr-015).
