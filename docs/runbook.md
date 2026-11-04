@@ -2573,6 +2573,26 @@ navegador manda, não só `127.0.0.1`). **Lição**: validar serviços HTTP
 sensíveis a `Host` header pela URL real de acesso, não só por
 `127.0.0.1`/`localhost` de dentro do host.
 
+**Evolução visual — tema "Aurora Glass" (mesmo dia):** usuário pediu uma
+estética mais moderna; acionei o `dev-expert-front` em vez de reescrever a
+aplicação — o Homepage já tem toda a lógica/integrações prontas, só
+faltava estética. Aplicado via os hooks oficiais `custom.css`/`custom.js`
+(https://gethomepage.dev/configs/custom-css-js/, servidos em
+`/api/config/custom.{css,js}`, não em `/custom.css` — achado durante a
+validação), sem tocar em `services.yaml`/dados/credenciais. Glassmorphism
+escuro sutil (blur+translucidez nos cards, fundo com gradientes radiais
+fracos + grade fininha, barra de recursos como "pill" de vidro, hover com
+elevação/glow), fonte Manrope já embutida no próprio Homepage (sem CDN
+externo), `prefers-reduced-motion` respeitado, `:focus-visible` reforçado.
+`custom.js` só adiciona um fade-in sutil nos cards via `MutationObserver`
+(cards são montados client-side, não no SSR), defensivo (try/catch, nunca
+quebra a página se falhar). Seletores reais confirmados contra o código
+React da própria instalação (`/opt/homepage/src/components/`), não
+supostos. Validado: `GET /` → `200`, `GET /api/config/custom.css` → `200`
+(10.648 bytes), `GET /api/config/custom.js` → `200` (3.556 bytes).
+Arquivos vivem só no CT 105 (`/opt/homepage/config/custom.{css,js}`), não
+versionados neste repo — mesma convenção do resto da config do Homepage.
+
 ---
 
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
