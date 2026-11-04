@@ -2226,6 +2226,67 @@ risco de contenção de I/O. Não migrado nesta sessão.
 
 ---
 
+### P48: Hermes Agent — kubeconfig read-only materializado e funcional; primeiro incremento de autonomia (restart de Deployments) aplicado (2026-11-04)
+
+Continuação do P47. Usuário rodou os comandos bloqueados no dia anterior
+pelo classificador (fora do meu alcance, como esperado):
+
+- `kubectl create token hermes-agent -n kube-system --duration=2160h` —
+  token do `ServiceAccount` gerado (expira em 2026-11-04 + 2160h ≈
+  2027-02-02; rotacionar antes disso, mesma cadência do `agente-ia`).
+- `kubectl apply -f kubernetes/bootstrap/hermes-agent-ops-rbac.yaml` — na
+  primeira tentativa a janela do WSL fechou antes de completar (causa não
+  identificada — não se repetiu; `Role`/`RoleBinding` não tinham sido
+  criados); na segunda tentativa, com caminho absoluto, aplicou limpo nos 4
+  namespaces (`amfit`, `amactive`, `realtpmsys`, `default`), confirmado via
+  `kubectl get roles/rolebindings -A`.
+
+**Com o token em mãos, fechei o resto da integração** (ações que não
+esbarraram no classificador — são mudanças dentro do próprio CT 108, não
+emissão de credencial nem alteração de ACL/conta):
+
+1. Montei o kubeconfig (`server`/CA do cluster, não-secretos, + o token) e
+   validei antes de instalar: `kubectl get nodes` funciona, `kubectl delete
+   pod -n kube-system` é negado (`Forbidden`, confirma que o escopo
+   read-only do `hermes-agent-readonly` está em vigor), leitura de
+   `deployments -n amfit` funciona.
+2. Instalei `kubectl` v1.29.3 (mesma versão do k3s) via binário estático
+   oficial em `/usr/local/bin/kubectl` dentro do CT 108 — não havia nenhum
+   cliente Kubernetes no CT antes.
+3. Copiei o kubeconfig pra `/home/hermes/.kube/config` (chmod 600, dono
+   `hermes`) via `pct exec ... tee` (sem passar pelo disco do WSL além do
+   staging temporário, já removido).
+4. Adicionei `KUBECONFIG=/home/hermes/.kube/config` a `/etc/default/hermes`
+   (arquivo de ambiente que o `hermes-dashboard.service` e o processo
+   `gateway` carregam) — assim as ferramentas de terminal/`code_execution`
+   do Hermes enxergam o cluster sem precisar que cada sessão exporte a
+   variável manualmente.
+5. Reiniciei `hermes-dashboard.service` + `hermes gateway restart` pra
+   aplicar o novo env; confirmei `GET /health` → 200 depois do restart.
+6. Validei como o usuário `hermes` de dentro do CT (não só como root via
+   `pct exec`): `kubectl get nodes` funciona com o kubeconfig materializado.
+7. Guardei o kubeconfig no Vaultwarden — item *nota segura* "Kubeconfig -
+   hermes-agent" na collection `Agent-Scoped`, campo `materialize_path =
+   ~/.kube/hermes-agent.yaml` (mesmo padrão do `agente-ia`; `vault-refresh.sh`
+   já suporta sem alteração). Copei a cópia local em `/tmp` depois de
+   confirmar a escrita no Vaultwarden.
+
+**Resultado:** Hermes Agent agora tem, de fato, um cliente Kubernetes
+funcional apontando pro `lab-k8s-01` com o escopo exato decidido no P47 —
+leitura ampla em todo o cluster, escrita restrita a `patch`/`get` em
+`Deployments` nos namespaces `amfit`/`amactive`/`realtpmsys`/`default`
+(suficiente pra `kubectl rollout restart`), nada em `kube-system`/`cicd`/
+infraestrutura. Ainda não testei o agente de fato *usando* essa capacidade
+via uma tarefa real (só validei a credencial/RBAC por fora) — fica como
+próximo passo natural quando o usuário quiser exercitar o caso de uso.
+
+**Ainda pendente** (lista do P47, sem mudança): usuário Proxmox
+`hermes-agent@pve` (`PVEAuditor`), rotação da `API_SERVER_KEY` do Hermes,
+SSH hardening do CT 108, usuário NetBox view-only, e apontar o `model:` pro
+OmniRoute (bloqueado pela `OMNIROUTE_API_KEY` inválida).
+
+---
+
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
 
 > **Decisão e comparativo de provedores:** ver [ADR-015](./adr.md#adr-015).
