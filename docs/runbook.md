@@ -2525,6 +2525,41 @@ scriptar via `pct exec` sem simular terminal. Deixado de lado; o alias
 
 ---
 
+### P54: Homepage (CT 105) configurado como frontpage v1 do ambiente (2026-11-04)
+
+Pedido do usuário: usar a instância Homepage já existente (CT 105,
+`virt`, 192.168.1.65:3000, `homepage.service` — community-scripts,
+nunca customizada, só com conteúdo placeholder) pra catalogar os
+serviços disponíveis no lab numa página única.
+
+**Tentativa de delegação:** acionei o agente `operador-iac` primeiro,
+por ser o mais próximo do domínio (infra on-premises). Ele recusou
+corretamente — seu escopo é só manifests Kubernetes/Helm/Dockerfile/
+docker-compose, e isso é config de app standalone num LXC (YAML do
+Homepage), fora dos tipos de arquivo que ele tem permissão de tocar.
+Nenhum agente do catálogo atual cobre esse nicho (app nativa em LXC, sem
+container/K8s) — feito diretamente, mesmo padrão usado pro resto da
+sessão (Hermes, RBAC, sshd).
+
+**Aplicado:** `services.yaml`/`settings.yaml`/`bookmarks.yaml`/
+`widgets.yaml` em `/opt/homepage/config/` (CT 105) — 6 grupos
+(Infraestrutura Core, CI/CD, Aplicações K3s, IA e Dados, Observabilidade,
+Documentação) cobrindo os serviços já listados em
+`context/facts/lab-services-inventory.md` + os LXCs nativos do `pve2`.
+Widgets só de recursos (cpu/memory/disk) e busca — **sem nenhuma API
+key**, de propósito (v1 simples, não precisa tocar em credencial).
+`systemctl restart homepage`; validado com `GET /` → `200` e
+`GET /api/services` confirmando os 6 grupos/serviços renderizados sem
+erro de parse no `journalctl`.
+
+Detalhe completo em `context/facts/homepage-dashboard.md`.
+
+**Não feito, deixado para quando houver necessidade:** widgets com dados
+reais via API (status do Proxmox/ArgoCD/etc.) — exigiria credenciais
+read-only, fora do escopo da v1.
+
+---
+
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
 
 > **Decisão e comparativo de provedores:** ver [ADR-015](./adr.md#adr-015).
