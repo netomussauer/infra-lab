@@ -115,18 +115,23 @@ como gateway padrão da LAN ⇒ deve ser o OPNsense) estava errada: quem
 distribui DHCP/gateway pra rede é o próprio equipamento do provedor, não
 a VM `opnsense-gw` (300, `pve2`).
 
-O endereço real do `opnsense-gw` na LAN **não foi localizado** — não
-está no NetBox, não respondeu no `nmap -sn 192.168.1.0/24` (scan
-completo, 30 hosts encontrados, nenhum com assinatura de
-pfSense/OPNsense) e o QEMU guest agent não roda nele (BSD) pra
-confirmar via `qm guest cmd`. Hipótese não confirmada: a VM tem 3 NICs
-(`net0` em `vmbr0`, mesma bridge de tudo; `net1`/`net2` numa bridge
-separada `vmbr1`) — pode estar servindo só essa rede isolada, não a
-`192.168.1.0/24`. Corrigido no dashboard: card renomeado pra "Gateway
-GPON (provedor)" (aponta pro IP real, `.254`) + um segundo card
-"OPNsense (IP não localizado)" sem link, pra não perder o item de
-pendência. Investigar via console da VM no Proxmox quando for
-conveniente — não feito agora.
+**Resolvido pelo usuário (2026-11-04):** `opnsense-gw` tem WAN em
+`192.168.1.66` (nossa rede principal, `net0`/`vmbr0`) e LAN própria em
+`192.168.68.150` (rede separada, `192.168.68.0/24`, via `net1`/`net2`
+em `vmbr1`). Confirma a hipótese: a VM realmente serve uma segunda rede
+isolada, não a `192.168.1.0/24` onde tudo mais vive — por isso nunca
+apareceu em nenhum scan nosso.
+
+Validado via `nmap -Pn -sV`: a WAN (`.66`) tem **todas** as portas de
+gestão (`22`/`80`/`443`/`8443`) `filtered` — comportamento correto e
+esperado de um firewall (não expor admin na interface WAN), não um
+bug. A LAN real (`.150`) fica em `192.168.68.0/24`, sem rota a partir
+da rede onde o Homepage/WSL vivem (`192.168.1.0/24`) — por isso o card
+no dashboard aponta pro IP certo mas pode não abrir de toda máquina
+(só de algo com rota pra `192.168.68.0/24`).
+
+Card do Homepage corrigido com o IP real da LAN (`192.168.68.150`) e
+descrição explicando a limitação de rota.
 
 Ver `docs/runbook.md` P54 para o processo de criação. Evolução esperada:
 adicionar widgets com API (ex. status real do Proxmox/ArgoCD via token

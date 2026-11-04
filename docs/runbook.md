@@ -2844,6 +2844,17 @@ agora, fora do escopo desta entrada.
 Detalhe completo em `context/facts/homepage-dashboard.md` e
 `context/facts/homeassistant-lab.md`.
 
+**Resolvido pelo usuário, mesmo dia:** `opnsense-gw` tem WAN em
+`192.168.1.66` (nossa rede principal) e LAN própria em
+`192.168.68.150` (rede separada, `192.168.68.0/24`) — confirma a
+hipótese de rede isolada via `net1`/`net2`/`vmbr1`. Validado via
+`nmap -Pn -sV` na WAN: todas as portas de gestão (`22`/`80`/`443`/
+`8443`) `filtered` — firewall funcionando corretamente (WAN não deve
+responder gestão), não é bug. Card do Homepage corrigido com o IP real
+da LAN (`.150`); como fica numa sub-rede sem rota a partir de onde o
+Homepage/WSL vivem, o link pode não abrir de toda máquina que acessar o
+dashboard — descrição do card deixa isso explícito.
+
 ---
 
 ## 8. Produção em nuvem pública (procedimento genérico multi-projeto)
