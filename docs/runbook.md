@@ -279,17 +279,21 @@ bash scripts/k8s-bootstrap.sh step_monitoring
 Criar antes de executar `step_tekton`:
 
 ```bash
+# As credenciais administrativas vêm do Vaultwarden (collection Agent-Scoped, itens
+# "Harbor - admin" e "Gitea - labadmin"); exporta HARBOR_ADMIN_* e GITEA_ADMIN_*:
+source ~/.env.vault-secrets
+
 # Credenciais do Harbor para push de imagens:
 kubectl create secret docker-registry harbor-registry-secret \
   --docker-server=harbor.lab.local \
-  --docker-username=admin \
-  --docker-password=Harbor12345! \
+  --docker-username="$HARBOR_ADMIN_USERNAME" \
+  --docker-password="$HARBOR_ADMIN_PASSWORD" \
   --namespace=cicd
 
 # Credenciais do Gitea para push de commits (update-manifest):
 kubectl create secret generic gitea-auth-secret \
-  --from-literal=username=labadmin \
-  --from-literal=password=labadmin123! \
+  --from-literal=username="$GITEA_ADMIN_USERNAME" \
+  --from-literal=password="$GITEA_ADMIN_PASSWORD" \
   --namespace=cicd
 
 # Secret HMAC para validar webhooks do Gitea:
@@ -1187,7 +1191,7 @@ ansible-playbook -i inventory/hosts.yml playbooks/07-k3s-registries.yml
 curl -sS -o /dev/null -w "%{http_code}\n" https://harbor.lab.local/v2/
 
 # Pull real com credenciais — deve baixar sem TLS error:
-sudo crictl pull --creds "admin:Harbor12345!" harbor.lab.local/<projeto>/<app>:latest
+sudo crictl pull --creds "$HARBOR_ADMIN_USERNAME:$HARBOR_ADMIN_PASSWORD" harbor.lab.local/<projeto>/<app>:latest
 ```
 
 **Quando o CA do Harbor for rotacionado:** re-executar o playbook 07, nó a nó (`--limit`). Desde 2026-09-24 ele instala a CA **estável do repo** (`kubernetes/cicd/harbor/harbor-ca.crt`), não mais extraída do Secret — ver P28. Antes disso o Harbor usava `certSource: auto`, que regenera a CA a cada `helm upgrade`.

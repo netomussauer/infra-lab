@@ -329,8 +329,8 @@ flowchart LR
 
 | Serviço | IP / URL | Porta | Credenciais padrão |
 |---|---|---|---|
-| Gitea | 192.168.1.201 / gitea.lab.local | 3000 | labadmin / labadmin123! |
-| Harbor | 192.168.1.202 / harbor.lab.local | 80/443 | admin / Harbor12345! |
+| Gitea | 192.168.1.201 / gitea.lab.local | 3000 | labadmin / (senha: item "Gitea - labadmin" no Vaultwarden) |
+| Harbor | 192.168.1.202 / harbor.lab.local | 80/443 | admin / (senha: item "Harbor - admin" no Vaultwarden) |
 | ArgoCD | 192.168.1.203 / argocd.lab.local | 80 | admin / (ver secret) |
 | Tekton EventListener | 192.168.1.204 | 80 | — (webhook HMAC) |
 

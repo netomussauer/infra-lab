@@ -12,7 +12,7 @@
 #
 # IP MetalLB alocado: 192.168.1.202
 # Acesso: https://harbor.lab.local (ou https://192.168.1.202) — a porta 80 não é exposta (runbook P30)
-# Credenciais padrão: admin / Harbor12345! (alterar no primeiro login)
+# Credenciais: item "Harbor - admin" no Vaultwarden (alterar no primeiro login)
 
 externalURL: "https://harbor.lab.local"
 

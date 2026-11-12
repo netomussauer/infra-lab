@@ -223,6 +223,8 @@ formato a partir do título).
 | SSH — agente-ia | `~/.ssh/agent-ia/agente_ia_ed25519` | sudo restrito a diagnóstico read-only, todos os nós K3s |
 | Kubeconfig — agente-ia | `~/.kube/agent-ia.yaml` | ServiceAccount + ClusterRole read-only |
 | Harbor — agente-ia | `HARBOR_AGENT` | robot account de sistema, só pull/list em todos os projetos |
+| ⚠️ Harbor — admin (sysadmin) | `HARBOR_ADMIN` | **não escopado**. Senha padrão de instalação que esteve em texto puro neste repositório público até 2026-11-12: considerar comprometida e rotacionar |
+| ⚠️ Gitea — labadmin (admin) | `GITEA_ADMIN` | **não escopado**. Idem: esteve em texto puro até 2026-11-12, rotacionar |
 | ArgoCD — agente-ia | `ARGOCD_AGENT` | conta local `apiKey`-only, `role:readonly` (padrão do `argocd-rbac-cm`, não está em `role:admin`) |
 | ⚠️ Pi-hole — ADMIN COMPLETO | `PIHOLE_ADMIN` | **não escopado** — Pi-hole v5 não tem conceito de credencial read-only/API token, só a senha admin única. Escolha explícita do usuário em 2026-10-23, ciente do risco (ver runbook P41) |
 | ⚠️ Home Assistant — agente-ia | `HOMEASSISTANT_AGENT` | usuário dedicado `agente-ia`, flag Administrator desligada, Long-Lived Access Token. **Escopo "somente leitura" é só convenção** — a HA não tem RBAC real por entidade/serviço; o token tecnicamente consegue chamar `/api/services` (acionar dispositivos) mesmo sem o flag de admin. Decisão do usuário em 2026-11-04 de usar só pra leitura (states/config/history/logbook), ver runbook P56 |

@@ -198,7 +198,7 @@ step_gitea() {
     -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || echo "pendente")
 
   log_ok "Gitea instalado. IP: ${GITEA_IP} | http://gitea.lab.local"
-  log_info "Credenciais Gitea: labadmin / labadmin123! (ALTERAR IMEDIATAMENTE)"
+  log_info "Credenciais Gitea: item \"Gitea - labadmin\" no Vaultwarden (ALTERAR IMEDIATAMENTE)"
 }
 
 # -----------------------------------------------------------------------------
@@ -218,7 +218,7 @@ step_harbor() {
     --timeout 15m
 
   log_ok "Harbor instalado. IP: 192.168.1.202 | https://harbor.lab.local"
-  log_info "Credenciais Harbor: admin / Harbor12345! (ALTERAR IMEDIATAMENTE)"
+  log_info "Credenciais Harbor: item \"Harbor - admin\" no Vaultwarden (ALTERAR IMEDIATAMENTE)"
 }
 
 # -----------------------------------------------------------------------------
@@ -300,13 +300,13 @@ step_tekton() {
   log_warn "Criar secrets antes do primeiro run:"
   echo "  kubectl create secret docker-registry harbor-registry-secret \\"
   echo "    --docker-server=harbor.lab.local \\"
-  echo "    --docker-username=admin \\"
-  echo "    --docker-password=Harbor12345! \\"
+  echo "    --docker-username=\"\$HARBOR_ADMIN_USERNAME\" \\"
+  echo "    --docker-password=\"\$HARBOR_ADMIN_PASSWORD\" \\"
   echo "    --namespace=cicd"
   echo ""
   echo "  kubectl create secret generic gitea-auth-secret \\"
-  echo "    --from-literal=username=labadmin \\"
-  echo "    --from-literal=password=labadmin123! \\"
+  echo "    --from-literal=username=\"\$GITEA_ADMIN_USERNAME\" \\"
+  echo "    --from-literal=password=\"\$GITEA_ADMIN_PASSWORD\" \\"
   echo "    --namespace=cicd"
   echo ""
   echo "  kubectl create secret generic gitea-webhook-secret \\"
@@ -457,11 +457,11 @@ print_summary() {
   echo ""
   echo "  Gitea   : http://192.168.1.201"
   echo "            http://gitea.lab.local"
-  echo "            Credenciais: labadmin / labadmin123!"
+  echo "            Credenciais: item \"Gitea - labadmin\" no Vaultwarden"
   echo ""
   echo "  Harbor  : https://192.168.1.202"
   echo "            https://harbor.lab.local"
-  echo "            Credenciais: admin / Harbor12345!"
+  echo "            Credenciais: item \"Harbor - admin\" no Vaultwarden"
   echo ""
   ARGOCD_PASS=$(kubectl -n cicd get secret argocd-initial-admin-secret \
     -o jsonpath='{.data.password}' 2>/dev/null | base64 -d 2>/dev/null || echo "ver kubectl -n cicd get secret")

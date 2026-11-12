@@ -4,17 +4,19 @@
 # Pré-requisito: Tekton Pipelines instalado
 #   kubectl apply --filename https://storage.googleapis.com/tekton-releases/pipeline/latest/release.yaml
 #
+# As credenciais vêm do Vaultwarden: source ~/.env.vault-secrets (HARBOR_ADMIN_*, GITEA_ADMIN_*)
+#
 # Secret necessário para push no Harbor:
 #   kubectl create secret docker-registry harbor-registry-secret \
 #     --docker-server=harbor.lab.local \
-#     --docker-username=admin \
-#     --docker-password=Harbor12345! \
+#     --docker-username="$HARBOR_ADMIN_USERNAME" \
+#     --docker-password="$HARBOR_ADMIN_PASSWORD" \
 #     --namespace=cicd
 #
 # Secret necessário para push ao Git (update-manifest):
 #   kubectl create secret generic gitea-auth-secret \
-#     --from-literal=username=labadmin \
-#     --from-literal=password=labadmin123! \
+#     --from-literal=username="$GITEA_ADMIN_USERNAME" \
+#     --from-literal=password="$GITEA_ADMIN_PASSWORD" \
 #     --namespace=cicd
 
 ---
