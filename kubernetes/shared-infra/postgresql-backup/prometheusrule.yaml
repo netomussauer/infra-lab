@@ -1,0 +1,36 @@
+# Alertas do backup do PostgreSQL. O Prometheus do kube-prometheus-stack só carrega regras com a
+# label release=kube-prometheus-stack. As séries vêm do kube-state-metrics.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: postgresql-backup
+  namespace: shared-infra
+  labels:
+    app.kubernetes.io/name: "postgresql-backup"
+    app.kubernetes.io/component: "alerts"
+    app.kubernetes.io/managed-by: "kubectl"
+    environment: "lab"
+    lab_id: "lab-k8s-01"
+    lab_owner: "jose.mussauer"
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: postgresql-backup
+      rules:
+        - alert: PostgresBackupFailed
+          expr: kube_job_status_failed{namespace="shared-infra", job_name=~"postgresql-backup-.*"} > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Backup do PostgreSQL falhou"
+            description: "O Job {{ $labels.job_name }} falhou. Veja `kubectl logs -n shared-infra job/{{ $labels.job_name }}`."
+        - alert: PostgresBackupStale
+          expr: time() - kube_cronjob_status_last_successful_time{namespace="shared-infra", cronjob="postgresql-backup"} > 93600
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Nenhum backup do PostgreSQL concluído há mais de 26 horas"
+            description: "O último backup bem-sucedido do CronJob postgresql-backup tem mais de 26 horas."

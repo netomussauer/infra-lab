@@ -1,0 +1,163 @@
+# Backup lógico diário do PostgreSQL compartilhado para o NAS (192.168.1.112).
+#
+# Destino: export NFS /nasmussauer/backup (o share "backup" do NAS), NFSv3, montado direto no pod
+# (sem PVC: o ADR-005 mantém PVCs em local-path). O NAS aplica root_squash/all_squash e grava tudo
+# como nobody; o diretório raiz é root:1000 modo 775, então o job roda como UID 1000, sem root.
+# Validado em 2026-11-13 com pods descartáveis (gravação e leitura como UID 0 e 1000).
+#
+# Um diretório por execução: postgresql/AAAA-MM-DD-HHMM/{<banco>.dump,globals.sql,SHA256SUMS}.
+# A pasta nasce como .partial e só ganha o nome final depois de todos os dumps verificados com
+# `pg_restore --list` e de o SHA256SUMS ser escrito: um diretório sem .partial é um backup completo.
+# Retenção: todos com menos de 30 dias, mais o primeiro de cada mês por 12 meses.
+#
+# Credencial: Secret `postgresql-backup-credentials` (chave PGPASSWORD) do role `backup_ro`
+# (provisioning.template.sql). Nada de senha neste arquivo.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgresql-backup-script
+  namespace: shared-infra
+  labels:
+    app.kubernetes.io/name: "postgresql-backup"
+    app.kubernetes.io/component: "backup"
+    app.kubernetes.io/managed-by: "kubectl"
+    environment: "lab"
+    lab_id: "lab-k8s-01"
+    lab_owner: "jose.mussauer"
+data:
+  backup.sh: |
+    #!/bin/sh
+    set -eu
+    export PGHOST=postgresql.shared-infra.svc.cluster.local PGUSER=backup_ro PGCONNECT_TIMEOUT=10
+    ROOT=/backup/postgresql
+    stamp=$(date -u +%Y-%m-%d-%H%M)
+    final="$ROOT/$stamp"
+    work="$final.partial"
+
+    mkdir -p "$ROOT"
+    # Sobras de execuções interrompidas nunca são backups válidos.
+    rm -rf "$ROOT"/*.partial
+    mkdir "$work"
+
+    dbs=$(psql -d postgres -tAc "select datname from pg_database where not datistemplate and datallowconn and datname <> 'postgres' and datname not like '%\_test' order by 1")
+    [ -n "$dbs" ] || { echo "nenhum banco para copiar" >&2; exit 1; }
+
+    for db in $dbs; do
+      echo "dump $db"
+      pg_dump -Fc -f "$work/$db.dump" "$db"
+      pg_restore --list "$work/$db.dump" > /dev/null
+      [ -s "$work/$db.dump" ] || { echo "dump vazio: $db" >&2; exit 1; }
+    done
+    # Papéis e atributos, sem hashes de senha (as senhas estão nos Secrets selados).
+    pg_dumpall --globals-only --no-role-passwords -f "$work/globals.sql"
+    [ -s "$work/globals.sql" ] || { echo "globals vazio" >&2; exit 1; }
+    (cd "$work" && sha256sum ./*.dump globals.sql > SHA256SUMS)
+    mv "$work" "$final"
+    echo "backup completo: $final ($(du -sk "$final" | cut -f1) KiB)"
+
+    # Retenção: apaga o que tem mais de 30 dias, exceto o primeiro de cada mês até 12 meses.
+    now=$(date -u +%s)
+    cut30=$(date -u -d "@$((now - 30 * 86400))" +%Y-%m-%d)
+    cut365=$(date -u -d "@$((now - 365 * 86400))" +%Y-%m-%d)
+    for d in "$ROOT"/????-??-??-????; do
+      [ -d "$d" ] || continue
+      name=$(basename "$d"); day=${name%-????}
+      if [ "$day" \< "$cut365" ]; then keep=no
+      elif [ "$day" \< "$cut30" ]; then
+        case "$day" in *-01) keep=yes ;; *) keep=no ;; esac
+      else keep=yes; fi
+      if [ "$keep" = no ]; then echo "retenção: removendo $name"; rm -rf "$d"; fi
+    done
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgresql-backup
+  namespace: shared-infra
+  labels:
+    app.kubernetes.io/name: "postgresql-backup"
+    app.kubernetes.io/version: "16"
+    app.kubernetes.io/component: "backup"
+    app.kubernetes.io/managed-by: "kubectl"
+    environment: "lab"
+    lab_id: "lab-k8s-01"
+    lab_owner: "jose.mussauer"
+spec:
+  schedule: "30 3 * * *"
+  timeZone: "America/Sao_Paulo"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: "postgresql-backup"
+            app.kubernetes.io/component: "backup"
+            environment: "lab"
+        spec:
+          restartPolicy: Never
+          nodeSelector:
+            kubernetes.io/arch: amd64
+          automountServiceAccountToken: false
+          # O resolvedor musl (Alpine) falha com "Try again" ao percorrer a lista de search
+          # domains com ndots 5; com ndots 1 o nome completo do Service é resolvido direto.
+          dnsConfig:
+            options:
+              - name: ndots
+                value: "1"
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: backup
+              image: postgres:16-alpine
+              command: ["/bin/sh", "/scripts/backup.sh"]
+              env:
+                - name: HOME
+                  value: /tmp
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgresql-backup-credentials
+                      key: PGPASSWORD
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: script
+                  mountPath: /scripts
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+                - name: backup
+                  mountPath: /backup
+          volumes:
+            - name: script
+              configMap:
+                name: postgresql-backup-script
+            - name: tmp
+              emptyDir:
+                sizeLimit: 64Mi
+            - name: backup
+              nfs:
+                server: 192.168.1.112
+                path: /nasmussauer/backup
+                readOnly: false
