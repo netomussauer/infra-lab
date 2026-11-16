@@ -36,8 +36,9 @@ data:
     work="$final.partial"
 
     mkdir -p "$ROOT"
-    # Sobras de execuções interrompidas nunca são backups válidos.
-    rm -rf "$ROOT"/*.partial
+    # Sobras de execuções interrompidas nunca são backups válidos, mas só as antigas (mais de 2 h) são
+    # removidas: outra execução ainda em andamento (agendada + manual) usa sua própria pasta .partial.
+    find "$ROOT" -maxdepth 1 -name "*.partial" -mmin +120 -exec rm -rf {} +
     mkdir "$work"
 
     dbs=$(psql -d postgres -tAc "select datname from pg_database where not datistemplate and datallowconn and datname <> 'postgres' and datname not like '%\_test' order by 1")
@@ -87,7 +88,9 @@ spec:
   schedule: "30 3 * * *"
   timeZone: "America/Sao_Paulo"
   concurrencyPolicy: Forbid
-  startingDeadlineSeconds: 3600
+  # 12 h: se o control plane estiver fora do ar às 03:30 (queda de 15->16/11/2026), a execução perdida
+  # roda uma vez quando ele voltar, em vez de ser descartada (com 1 h o backup do dia se perdia).
+  startingDeadlineSeconds: 43200
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
   jobTemplate:
