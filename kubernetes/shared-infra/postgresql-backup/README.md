@@ -86,4 +86,8 @@ Secrets), criar cada banco e restaurar os dumps.
 
 - Backup lógico a cada 24 h: o RPO é de até um dia.
 - Sem cópia fora do local. Um segundo destino (outro disco ou nuvem) é um passo futuro.
-- O restore já foi desenhado, mas o primeiro teste real em banco descartável faz parte da implantação.
+- O restore foi testado em 2026-11-13: `training_hub` restaurado em banco descartável com contagens iguais às da origem.
+- O host de virtualização do lab trava de forma recorrente (queda do `k3s-server` de 15/11 16:52 a 16/11 09:12, que
+  custou o backup das 03:30 de 16/11). O dono fará manutenção preventiva do host mais adiante, sem data. Por isso o
+  CronJob tem `startingDeadlineSeconds: 43200`: a execução perdida roda uma vez quando o control plane volta (validado em
+  16/11). Depois de uma queda, confira se existe a pasta do dia em `/nasmussauer/backup/postgresql/`.
