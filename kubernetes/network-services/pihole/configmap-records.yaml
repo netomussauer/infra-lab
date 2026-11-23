@@ -78,3 +78,8 @@ data:
     address=/app.amactive.local/192.168.1.213
     # Vitrine (loja online) — mesma faixa do amactive, IP reservado no NetBox (lb_amactive_loja)
     address=/loja.amactive.local/192.168.1.214
+
+    # AMFIT-PRO — amfit + training-performance-hub (lab só dev, sem exposição; ADR-0003 do amfit-pro)
+    address=/api.amfit-pro.local/192.168.1.215
+    address=/app.amfit-pro.local/192.168.1.216
+    address=/minio.amfit-pro.local/192.168.1.217
