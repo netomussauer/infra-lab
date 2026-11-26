@@ -28,3 +28,11 @@ CREATE ROLE amfit_pro_app LOGIN PASSWORD :'amfit_pro_app_password';
 CREATE ROLE amfit_pro_worker LOGIN BYPASSRLS PASSWORD :'amfit_pro_worker_password';
 GRANT CONNECT ON DATABASE amfit_pro TO amfit_pro_app, amfit_pro_worker;
 GRANT USAGE ON SCHEMA public TO amfit_pro_app, amfit_pro_worker;
+
+-- The project's migrations (run as amfit_pro, not a superuser) create
+-- SECURITY DEFINER functions and hand them to the worker with
+-- ALTER FUNCTION ... OWNER TO amfit_pro_worker (migrations 000013-000015).
+-- That needs amfit_pro to be a member of amfit_pro_worker, and the new owner
+-- to hold CREATE on the function's schema.
+GRANT amfit_pro_worker TO amfit_pro;
+GRANT CREATE ON SCHEMA public TO amfit_pro_worker;
