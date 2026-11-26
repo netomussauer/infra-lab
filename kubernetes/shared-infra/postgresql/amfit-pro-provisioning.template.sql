@@ -1,6 +1,6 @@
 -- TEMPLATE ONLY — run once by an authorized PostgreSQL administrator after
--- supplying amfit_pro_password through psql -v. Do not store that value here.
---   psql -v amfit_pro_password=... -f amfit-pro-provisioning.template.sql
+-- supplying amfit_pro_password, amfit_pro_app_password and amfit_pro_worker_password through psql -v. Do not store those values here.
+--   psql -v amfit_pro_password=... -v amfit_pro_app_password=... -v amfit_pro_worker_password=... -f amfit-pro-provisioning.template.sql
 -- This follows the existing dedicated-database and dedicated-role convention.
 -- This script is intentionally not idempotent: it fails if the role or database
 -- already exists. The operator must verify absence before the one authorized run.
@@ -18,3 +18,13 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE EXTENSION IF NOT EXISTS unaccent;
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 GRANT ALL ON SCHEMA public TO amfit_pro;
+
+-- Runtime roles (the amfit_pro owner role keeps owning schema and tables).
+-- amfit_pro_app is the API role: subject to RLS. amfit_pro_worker is for
+-- background workers: BYPASSRLS, never superuser.
+-- Table/sequence DML grants are NOT issued here: they come from the project's
+-- migrations (run as amfit_pro), which GRANT to these roles.
+CREATE ROLE amfit_pro_app LOGIN PASSWORD :'amfit_pro_app_password';
+CREATE ROLE amfit_pro_worker LOGIN BYPASSRLS PASSWORD :'amfit_pro_worker_password';
+GRANT CONNECT ON DATABASE amfit_pro TO amfit_pro_app, amfit_pro_worker;
+GRANT USAGE ON SCHEMA public TO amfit_pro_app, amfit_pro_worker;
