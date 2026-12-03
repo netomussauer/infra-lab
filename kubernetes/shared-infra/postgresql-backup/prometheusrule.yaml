@@ -22,7 +22,7 @@ spec:
           expr: kube_job_status_failed{namespace="shared-infra", job_name=~"postgresql-backup-.*"} > 0
           for: 5m
           labels:
-            severity: warning
+            severity: critical
           annotations:
             summary: "Backup do PostgreSQL falhou"
             description: "O Job {{ $labels.job_name }} falhou. Veja `kubectl logs -n shared-infra job/{{ $labels.job_name }}`."
