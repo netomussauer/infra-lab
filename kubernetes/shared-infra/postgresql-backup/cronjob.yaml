@@ -39,20 +39,37 @@ data:
     # Sobras de execuções interrompidas nunca são backups válidos, mas só as antigas (mais de 2 h) são
     # removidas: outra execução ainda em andamento (agendada + manual) usa sua própria pasta .partial.
     find "$ROOT" -maxdepth 1 -name "*.partial" -mmin +120 -exec rm -rf {} +
+    find "$ROOT" -maxdepth 1 -name "*.incompleto" -mtime +30 -exec rm -rf {} +
     mkdir "$work"
 
     dbs=$(psql -d postgres -tAc "select datname from pg_database where not datistemplate and datallowconn and datname <> 'postgres' and datname not like '%\_test' order by 1")
     [ -n "$dbs" ] || { echo "nenhum banco para copiar" >&2; exit 1; }
 
+    # Um banco que falha não pode esconder os demais (em 2026-11-29 o dump do amfit_pro falhou e os
+    # bancos seguintes, em ordem alfabética, ficaram dias sem backup): segue para o próximo e, no fim,
+    # falha o job. O comando dentro do `if` não aciona o `set -e`.
+    falhas=""
     for db in $dbs; do
       echo "dump $db"
-      pg_dump -Fc -f "$work/$db.dump" "$db"
-      pg_restore --list "$work/$db.dump" > /dev/null
-      [ -s "$work/$db.dump" ] || { echo "dump vazio: $db" >&2; exit 1; }
+      if pg_dump -Fc -f "$work/$db.dump" "$db" && pg_restore --list "$work/$db.dump" > /dev/null && [ -s "$work/$db.dump" ]; then
+        :
+      else
+        echo "FALHA no dump de $db" >&2
+        rm -f "$work/$db.dump"
+        falhas="$falhas $db"
+      fi
     done
     # Papéis e atributos, sem hashes de senha (as senhas estão nos Secrets selados).
     pg_dumpall --globals-only --no-role-passwords -f "$work/globals.sql"
     [ -s "$work/globals.sql" ] || { echo "globals vazio" >&2; exit 1; }
+    # Com falha, o que deu certo é guardado, mas a pasta NÃO vira um backup completo: .incompleto
+    # (sem SHA256SUMS) e o job termina com erro, o que aciona o alerta PostgresBackupFailed.
+    if [ -n "$falhas" ]; then
+      printf '%s\n' $falhas > "$work/FALHAS.txt"
+      mv "$work" "$final.incompleto"
+      echo "backup INCOMPLETO em $final.incompleto; falharam:$falhas" >&2
+      exit 1
+    fi
     (cd "$work" && sha256sum ./*.dump globals.sql > SHA256SUMS)
     mv "$work" "$final"
     echo "backup completo: $final ($(du -sk "$final" | cut -f1) KiB)"

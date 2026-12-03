@@ -32,6 +32,22 @@ Uma execução grava em `...HHMM.partial` e só renomeia no fim, depois de cada 
 Retenção: tudo com menos de 30 dias e o primeiro de cada mês por 12 meses; o resto é apagado ao
 fim de cada execução bem-sucedida.
 
+## Papel `backup_ro`, RLS e falha parcial
+
+- `pg_read_all_data` **não** atravessa a segurança por linha (RLS). Bancos com `FORCE ROW LEVEL
+  SECURITY` (`amfit_pro`) fazem o `pg_dump` falhar com "query would be affected by row-level security
+  policy". O role precisa de `BYPASSRLS` (ver `provisioning.template.sql`); segue somente leitura, com
+  no máximo 2 conexões. Nunca use `pg_dump --enable-row-security`: o dump sairia só com as linhas
+  visíveis, sem aviso.
+- Se o role já existia (criado antes de 2026-12-03): `ALTER ROLE backup_ro BYPASSRLS;` uma vez, como
+  superusuário.
+- Falha em um banco não interrompe os demais. O job faz o dump dos outros, grava a pasta como
+  `AAAA-MM-DD-HHMM.incompleto` (com `FALHAS.txt`, sem `SHA256SUMS`) e **termina com erro**, o que
+  aciona `PostgresBackupFailed`. Só pasta sem `.partial` e sem `.incompleto` é backup completo.
+  Pastas `.incompleto` são apagadas depois de 30 dias.
+- Incidente (2026-11-29 a 2026-12-03): sem `BYPASSRLS` o dump do `amfit_pro` falhou toda noite e, por
+  a execução parar na primeira falha, `realtpmsys` e `training_hub` também ficaram sem backup.
+
 ## Por que assim (NAS Seagate BlackArmor)
 
 - NFSv3 apenas (ADR-009); o volume é montado direto no pod com `nfs:`, não por PVC (ADR-005).
